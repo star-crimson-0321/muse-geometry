@@ -464,6 +464,7 @@
         { id: "honeycomb", name: "ハニカム", cat: "polygon" },
         { id: "diamond", name: "菱形模様", cat: "polygon" },
         { id: "tessellation", name: "テッセレーション", cat: "polygon" },
+        { id: "truchet", name: "トルシェ・タイル", cat: "polygon" },
         { id: "asanoha", name: "麻の葉模様", cat: "wagara" },
         { id: "seigaiha", name: "青海波", cat: "wagara" },
         { id: "yagasuri", name: "矢絣", cat: "wagara" },
@@ -481,7 +482,8 @@
         { id: "opart", name: "オプ・アート", cat: "math" },
         { id: "moire", name: "モアレ", cat: "math" },
         { id: "penrose", name: "ペンローズ・タイル", cat: "math" },
-        { id: "wallpaper", name: "壁紙群", cat: "math" }
+        { id: "wallpaper", name: "壁紙群", cat: "math" },
+        { id: "voronoi", name: "ボロノイ", cat: "math" }
       ];
       /* the 17 wallpaper groups: every distinct symmetry a repeating
          pattern can have. The wallpaper pattern tiles one asymmetric
@@ -1480,6 +1482,97 @@
               });
             });
           }
+        } else if (id === "truchet") {
+          // Truchet tiles: every square carries two quarter arcs
+          // joining the midpoints of its edges, rotated 0° or 90° by
+          // the seeded stream. Because the arcs always land on the
+          // edge midpoints, they join up across tiles into continuous
+          // wandering curves over the whole field. One seeded variant
+          // doubles each arc with a smaller concentric companion.
+          var tsT = s * 1.02, rT = tsT / 2;
+          var doubleT = rng() < 0.5;
+          function arcT(cxT, cyT, kindT, rrT) {
+            // kindT: 0 top-left, 1 top-right, 2 bottom-right, 3 bottom-left corner
+            if (kindT === 0) return "M " + f1(cxT + rrT) + " " + f1(cyT) + " A " + f1(rrT) + " " + f1(rrT) + " 0 0 1 " + f1(cxT) + " " + f1(cyT + rrT);
+            if (kindT === 2) return "M " + f1(cxT - rrT) + " " + f1(cyT) + " A " + f1(rrT) + " " + f1(rrT) + " 0 0 1 " + f1(cxT) + " " + f1(cyT - rrT);
+            if (kindT === 1) return "M " + f1(cxT - rrT) + " " + f1(cyT) + " A " + f1(rrT) + " " + f1(rrT) + " 0 0 0 " + f1(cxT) + " " + f1(cyT + rrT);
+            return "M " + f1(cxT + rrT) + " " + f1(cyT) + " A " + f1(rrT) + " " + f1(rrT) + " 0 0 0 " + f1(cxT) + " " + f1(cyT - rrT);
+          }
+          function discT(cxT, cyT, kindT, rrT) {
+            return "M " + f1(cxT) + " " + f1(cyT) + " L " + arcT(cxT, cyT, kindT, rrT).slice(2) + " Z";
+          }
+          for (y = -tsT; y < H + tsT; y += tsT)
+            for (x = -tsT; x < W + tsT; x += tsT) {
+              var cornersT = rng() < 0.5 ? [[x, y, 0], [x + tsT, y + tsT, 2]] : [[x + tsT, y, 1], [x, y + tsT, 3]];
+              cornersT.forEach(function (cT) {
+                L(arcT(cT[0], cT[1], cT[2], rT));
+                if (doubleT) L(arcT(cT[0], cT[1], cT[2], rT * 0.55));
+                if (state.colorMode) F(discT(cT[0], cT[1], cT[2], rT), 0.45);
+              });
+            }
+        } else if (id === "voronoi") {
+          // Voronoi diagram: seeded points sit on a jittered grid
+          // (jitter only, so the field stays even), and each cell is
+          // the canvas rectangle clipped by the perpendicular
+          // bisector of every other point. Seeded variants add the
+          // seed dots, or the Delaunay edges — the pairs of points
+          // whose cells share an edge, found by testing which other
+          // seed is equidistant to a cell edge's midpoint.
+          var cellV = s * 1.15;
+          var colsV = Math.max(2, Math.round(W / cellV)), rowsV = Math.max(2, Math.round(H / cellV));
+          var cwV = W / colsV, chV = H / rowsV;
+          var ptsV = [];
+          for (var gyV = 0; gyV < rowsV; gyV++)
+            for (var gxV = 0; gxV < colsV; gxV++)
+              ptsV.push([(gxV + 0.5 + rf(rng, -0.38, 0.38)) * cwV, (gyV + 0.5 + rf(rng, -0.38, 0.38)) * chV]);
+          var variantV = ri(rng, 0, 2); // 0 cells + dots, 1 cells + Delaunay, 2 cells only
+          function clipV(polyVc, piV, pjV) {
+            var mxV = (piV[0] + pjV[0]) / 2, myV = (piV[1] + pjV[1]) / 2;
+            var dxV = pjV[0] - piV[0], dyV = pjV[1] - piV[1];
+            function sideV(pV) { return (pV[0] - mxV) * dxV + (pV[1] - myV) * dyV; }
+            var outV = [];
+            for (var kV = 0; kV < polyVc.length; kV++) {
+              var aV = polyVc[kV], bV = polyVc[(kV + 1) % polyVc.length];
+              var daV = sideV(aV), dbV = sideV(bV);
+              var aInV = daV <= 1e-9, bInV = dbV <= 1e-9;
+              if (aInV) outV.push(aV);
+              if (aInV !== bInV) {
+                var tV = daV / (daV - dbV);
+                outV.push([aV[0] + (bV[0] - aV[0]) * tV, aV[1] + (bV[1] - aV[1]) * tV]);
+              }
+            }
+            return outV;
+          }
+          var delaunayV = {};
+          ptsV.forEach(function (pV, iV) {
+            var polyV = [[0, 0], [W, 0], [W, H], [0, H]];
+            for (var jV = 0; jV < ptsV.length && polyV.length; jV++) {
+              if (jV !== iV) polyV = clipV(polyV, pV, ptsV[jV]);
+            }
+            if (polyV.length < 3) return;
+            B(polyD(polyV), rf(rng, 0.25, 0.8));
+            if (variantV === 0) B(circleD(pV[0], pV[1], Math.max(1.8, s * 0.03)), 0.9);
+            if (variantV === 1) {
+              for (var eV = 0; eV < polyV.length; eV++) {
+                var eaV = polyV[eV], ebV = polyV[(eV + 1) % polyV.length];
+                var emxV = (eaV[0] + ebV[0]) / 2, emyV = (eaV[1] + ebV[1]) / 2;
+                var diV = Math.hypot(emxV - pV[0], emyV - pV[1]);
+                if (diV < 1) continue; // degenerate sliver edge
+                for (var mV = 0; mV < ptsV.length; mV++) {
+                  if (mV === iV) continue;
+                  if (Math.abs(Math.hypot(emxV - ptsV[mV][0], emyV - ptsV[mV][1]) - diV) < 0.75) {
+                    delaunayV[Math.min(iV, mV) + "," + Math.max(iV, mV)] = true;
+                    break;
+                  }
+                }
+              }
+            }
+          });
+          Object.keys(delaunayV).forEach(function (keyV) {
+            var pairV = keyV.split(",");
+            var paV = ptsV[+pairV[0]], pbV = ptsV[+pairV[1]];
+            L("M " + f1(paV[0]) + " " + f1(paV[1]) + " L " + f1(pbV[0]) + " " + f1(pbV[1]));
+          });
         }
         return items;
       }
