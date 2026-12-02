@@ -419,6 +419,67 @@
         H: 0
       };
 
+      /* ================= saved settings =================
+         Every control's state is kept in this browser's local storage
+         and restored on the next visit, so the page reopens exactly as
+         it was left (mode, seed, sliders, auto play, colors). Storage
+         can be unavailable (private browsing, blocked storage); every
+         access is guarded and the page behaves the same without it. */
+      var STORAGE_KEY = "geometric-pattern-generator:settings:v1";
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            mode: state.mode,
+            seed: state.seed,
+            stroke: state.stroke,
+            complexity: state.complexity,
+            symmetry: state.symmetry,
+            animSpeed: state.animSpeed,
+            autoPlay: state.autoPlay,
+            autoModes: state.autoModes,
+            autoWait: state.autoWait,
+            scheme: state.scheme,
+            colorMode: state.colorMode,
+            palette: state.palette
+          }));
+        } catch (e) { /* storage unavailable: settings just won't persist */ }
+      }
+      function savedNum(v, min, max) {
+        if (typeof v !== "number" || !isFinite(v)) return null;
+        return Math.min(max, Math.max(min, v));
+      }
+      function loadSettings() {
+        var raw = null;
+        try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { return false; }
+        if (!raw) return false;
+        var s;
+        try { s = JSON.parse(raw); } catch (e) { return false; }
+        if (!s || typeof s !== "object") return false;
+        var modes = ["kaleido", "tile", "fractal"];
+        var n;
+        if (modes.indexOf(s.mode) !== -1) state.mode = s.mode;
+        if (typeof s.seed === "number" && isFinite(s.seed) && s.seed >= 0) {
+          state.seed = Math.floor(s.seed) % 1000000000;
+        }
+        n = savedNum(s.stroke, 0.5, 4); if (n !== null) state.stroke = n;
+        n = savedNum(s.complexity, 1, 5); if (n !== null) state.complexity = Math.round(n);
+        n = savedNum(s.symmetry, 3, 16); if (n !== null) state.symmetry = Math.round(n);
+        n = savedNum(s.animSpeed, 0.01, 4); if (n !== null) state.animSpeed = n;
+        n = savedNum(s.autoWait, 1, 30); if (n !== null) state.autoWait = Math.round(n);
+        if (typeof s.autoPlay === "boolean") state.autoPlay = s.autoPlay;
+        if (Array.isArray(s.autoModes)) {
+          var filtered = [];
+          s.autoModes.forEach(function (m) {
+            if (modes.indexOf(m) !== -1 && filtered.indexOf(m) === -1) filtered.push(m);
+          });
+          if (filtered.length) state.autoModes = filtered;
+        }
+        if (typeof s.scheme === "string" && SCHEMES[s.scheme]) state.scheme = s.scheme;
+        if (typeof s.colorMode === "boolean") state.colorMode = s.colorMode;
+        if (typeof s.palette === "string" && PALETTES[s.palette]) state.palette = s.palette;
+        return true;
+      }
+
       var patternEl = document.getElementById("pattern");
       var seedLabel = document.getElementById("seedLabel");
       var toastEl = document.getElementById("toast");
@@ -783,6 +844,7 @@
         cancelDraw();
         patternEl.innerHTML = buildSVG(state.W, state.H, state.paths, state.stroke, state.scheme, false, state.colors);
         seedLabel.textContent = "#" + state.seed;
+        saveSettings();
         if (animate) startDraw();
         else scheduleAuto();
       }
@@ -961,6 +1023,7 @@
               state.autoModes.splice(idx, 1);
             }
             refreshModeChips();
+            saveSettings();
             return;
           }
           state.mode = m;
@@ -1036,6 +1099,7 @@
       speedEl.addEventListener("input", function () {
         state.animSpeed = parseFloat(speedEl.value);
         speedOut.textContent = parseFloat(state.animSpeed.toFixed(2)) + "×";
+        saveSettings();
       });
 
       /* ---- auto play toggle & wait time ---- */
@@ -1061,10 +1125,12 @@
           refreshModeChips();
           showToast("自動再生を停止しました");
         }
+        saveSettings();
       });
       autoWaitEl.addEventListener("input", function () {
         state.autoWait = parseInt(autoWaitEl.value, 10);
         autoWaitOut.textContent = state.autoWait + "秒";
+        saveSettings();
         if (autoTimer !== null) scheduleAuto(); // restart a pending countdown with the new wait
       });
 
@@ -1148,8 +1214,44 @@
         }
       });
 
+      /* ================= restore saved settings =================
+         Push the (possibly restored) state back into every control, so
+         sliders, chips, swatches and toggles all show what was saved. */
+      function syncSettingsUI() {
+        var strokeEl = document.getElementById("strokeW");
+        strokeEl.value = state.stroke;
+        document.getElementById("strokeWOut").textContent = strokeEl.value;
+        var compEl = document.getElementById("complexity");
+        compEl.value = state.complexity;
+        document.getElementById("complexityOut").textContent = compEl.value;
+        var symEl = document.getElementById("symmetry");
+        symEl.value = state.symmetry;
+        document.getElementById("symmetryOut").textContent = symEl.value;
+        speedEl.value = state.animSpeed;
+        speedOut.textContent = parseFloat(state.animSpeed.toFixed(2)) + "×";
+        autoWaitEl.value = state.autoWait;
+        autoWaitOut.textContent = state.autoWait + "秒";
+        document.getElementById("symWrap").style.display = state.mode === "kaleido" ? "" : "none";
+        refreshModeChips();
+        schemeBtns.forEach(function (b) {
+          b.setAttribute("aria-pressed", b.getAttribute("data-scheme") === state.scheme ? "true" : "false");
+        });
+        monoModeBtn.setAttribute("aria-pressed", state.colorMode ? "false" : "true");
+        colorModeBtn.setAttribute("aria-pressed", state.colorMode ? "true" : "false");
+        monoSwatches.style.display = state.colorMode ? "none" : "";
+        paletteSwatches.style.display = state.colorMode ? "" : "none";
+        paletteSwatches.querySelectorAll("[data-palette]").forEach(function (x) {
+          x.setAttribute("aria-pressed", x.getAttribute("data-palette") === state.palette ? "true" : "false");
+        });
+        autoBtn.setAttribute("aria-pressed", state.autoPlay ? "true" : "false");
+        autoWaitWrap.style.display = state.autoPlay ? "" : "none";
+        autoModesHint.style.display = state.autoPlay ? "" : "none";
+      }
+
       /* ================= init ================= */
-      newSeed();
+      var hadSavedSettings = loadSettings();
+      syncSettingsUI();
+      if (!hadSavedSettings) newSeed();
       generate();
     </script>
   </body>
