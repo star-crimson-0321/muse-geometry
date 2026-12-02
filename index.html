@@ -439,7 +439,8 @@
          categories they belong to: kaleido and fractal live under
          math, tile under polygon. Phase 2 adds the world traditions
          (world); phase 3 completes math with op art, moiré and the
-         Penrose tiling. */
+         Penrose tiling. Phase 4 adds the wallpaper groups, Truchet
+         and Voronoi; 4-3a adds L-system and hyperbolic tilings. */
       var CATEGORIES = [
         { id: "basic", name: "基本" },
         { id: "polygon", name: "多角形" },
@@ -483,7 +484,9 @@
         { id: "moire", name: "モアレ", cat: "math" },
         { id: "penrose", name: "ペンローズ・タイル", cat: "math" },
         { id: "wallpaper", name: "壁紙群", cat: "math" },
-        { id: "voronoi", name: "ボロノイ", cat: "math" }
+        { id: "voronoi", name: "ボロノイ", cat: "math" },
+        { id: "lsystem", name: "L-system", cat: "math" },
+        { id: "hyperbolic", name: "双曲タイリング", cat: "math" }
       ];
       /* the 17 wallpaper groups: every distinct symmetry a repeating
          pattern can have. The wallpaper pattern tiles one asymmetric
@@ -1572,6 +1575,189 @@
             var pairV = keyV.split(",");
             var paV = ptsV[+pairV[0]], pbV = ptsV[+pairV[1]];
             L("M " + f1(paV[0]) + " " + f1(paV[1]) + " L " + f1(pbV[0]) + " " + f1(pbV[1]));
+          });
+        } else if (id === "lsystem") {
+          // L-system: a string rewritten by parallel substitution,
+          // then read by a turtle that walks, turns and branches
+          // ([ ] push/pop). Seeded presets — two organic plants and
+          // four exact fractals (Koch snowflake, dragon curve,
+          // Sierpinski arrowhead, Hilbert curve) — with the
+          // iteration count growing with complexity. The trace is
+          // fitted to the canvas from its own bounding box, so every
+          // preset frames itself; organic presets also take a slight
+          // seeded angle wobble, exact ones keep their true angles.
+          var PREL = [
+            { axiom: "X", rules: { X: "F+[[X]-X]-F[-FX]+X", F: "FF" }, angle: 25, iter: 3 + Math.ceil(comp / 2), organic: 1 },
+            { axiom: "F", rules: { F: "F[+F]F[-F]F" }, angle: 25.7, iter: Math.min(comp + 1, 5), organic: 1 },
+            { axiom: "F--F--F", rules: { F: "F+F--F+F" }, angle: 60, iter: 2 + Math.floor(comp / 2), organic: 0 },
+            { axiom: "FX", rules: { X: "X+YF+", Y: "-FX-Y" }, angle: 90, iter: 7 + comp, organic: 0 },
+            { axiom: "YF", rules: { X: "YF+XF+Y", Y: "XF-YF-X" }, angle: 60, iter: 2 + comp, organic: 0 },
+            { axiom: "X", rules: { X: "-YF+XFX+FY-", Y: "+XF-YFY-FX+" }, angle: 90, iter: comp + 1, organic: 0 }
+          ];
+          var preL = pick(rng, PREL);
+          var strL = preL.axiom;
+          for (var itL = 0; itL < preL.iter; itL++) {
+            var nextL = "";
+            for (var ciL = 0; ciL < strL.length; ciL++) {
+              var chL = strL.charAt(ciL);
+              nextL += preL.rules[chL] || chL;
+            }
+            strL = nextL;
+            if (strL.length > 120000) break; // safety cap on expansion
+          }
+          var deltaL = (preL.angle * Math.PI) / 180 + (preL.organic ? rf(rng, -0.035, 0.035) : 0);
+          var pxL = 0, pyL = 0, angL = -Math.PI / 2, stackL = [], segsL = [];
+          for (ciL = 0; ciL < strL.length; ciL++) {
+            chL = strL.charAt(ciL);
+            if (chL === "F") {
+              var nxL = pxL + Math.cos(angL), nyL = pyL + Math.sin(angL);
+              segsL.push([pxL, pyL, nxL, nyL]);
+              pxL = nxL; pyL = nyL;
+            } else if (chL === "+") angL += deltaL;
+            else if (chL === "-") angL -= deltaL;
+            else if (chL === "[") stackL.push([pxL, pyL, angL]);
+            else if (chL === "]") {
+              var topL = stackL.pop();
+              if (topL) { pxL = topL[0]; pyL = topL[1]; angL = topL[2]; }
+            }
+          }
+          if (segsL.length) {
+            var minXL = 1e9, maxXL = -1e9, minYL = 1e9, maxYL = -1e9;
+            segsL.forEach(function (sgL) {
+              minXL = Math.min(minXL, sgL[0], sgL[2]); maxXL = Math.max(maxXL, sgL[0], sgL[2]);
+              minYL = Math.min(minYL, sgL[1], sgL[3]); maxYL = Math.max(maxYL, sgL[1], sgL[3]);
+            });
+            var bwL = Math.max(1e-6, maxXL - minXL), bhL = Math.max(1e-6, maxYL - minYL);
+            var scL = Math.min((W * 0.92) / bwL, (H * 0.92) / bhL);
+            var oxL = W / 2 - ((minXL + maxXL) / 2) * scL, oyL = H / 2 - ((minYL + maxYL) / 2) * scL;
+            // emit in chunks so color mode cycles palette strokes
+            // across the drawing instead of one flat color
+            for (var siL = 0; siL < segsL.length; siL += 48) {
+              var dLs = "";
+              for (var sjL = siL; sjL < Math.min(siL + 48, segsL.length); sjL++) {
+                var sg2L = segsL[sjL];
+                dLs += "M " + f1(sg2L[0] * scL + oxL) + " " + f1(sg2L[1] * scL + oyL) +
+                       " L " + f1(sg2L[2] * scL + oxL) + " " + f1(sg2L[3] * scL + oyL) + " ";
+              }
+              L(dLs);
+            }
+          }
+        } else if (id === "hyperbolic") {
+          // Hyperbolic tiling {p, q} in the Poincaré disk: a regular
+          // hyperbolic p-gon with q copies meeting at every vertex,
+          // mirrored across its own edges again and again. The mirror
+          // image across an edge of a placed polygon equals the base
+          // polygon under T∘r (the base-edge reflection r conjugated
+          // by the placement T), so a breadth-first walk over
+          // composed reflections fills the disk out to a radius that
+          // grows with complexity. Edges are geodesics — arcs of
+          // circles orthogonal to the boundary — sampled as
+          // polylines through the arc point nearest the center.
+          var PQH = [[7, 3], [5, 4], [4, 5], [6, 4], [8, 3], [3, 8], [5, 5], [4, 6]];
+          var pqH = pick(rng, PQH), pH = pqH[0], qH = pqH[1];
+          // circumradius from the (π/p, π/q, π/2) triangle:
+          // cosh d = cot(π/p)·cot(π/q), disk radius = tanh(d/2)
+          var dH = Math.acosh(1 / (Math.tan(Math.PI / pH) * Math.tan(Math.PI / qH)));
+          var rhoH = Math.tanh(dH / 2);
+          var rotH = rf(rng, 0, Math.PI * 2);
+          var baseH = [];
+          for (var vbH = 0; vbH < pH; vbH++) {
+            var abH = rotH + (vbH * Math.PI * 2) / pH;
+            baseH.push([rhoH * Math.cos(abH), rhoH * Math.sin(abH)]);
+          }
+          // center of the circle through z1, z2 orthogonal to the
+          // unit circle; null when the geodesic is a diameter
+          function geoCircH(z1, z2) {
+            var detH = 4 * (z1[0] * z2[1] - z2[0] * z1[1]);
+            if (Math.abs(detH) < 1e-9) return null;
+            var b1H = 1 + z1[0] * z1[0] + z1[1] * z1[1];
+            var b2H = 1 + z2[0] * z2[0] + z2[1] * z2[1];
+            return [
+              (2 * (b1H * z2[1] - b2H * z1[1])) / detH,
+              (2 * (z1[0] * b2H - z2[0] * b1H)) / detH
+            ];
+          }
+          // reflection across the geodesic through z1, z2: inversion
+          // in the orthogonal circle (a plain line mirror for a
+          // diameter), which fixes the geodesic and keeps the disk
+          function reflH(z1, z2) {
+            var cH = geoCircH(z1, z2);
+            if (!cH) {
+              var ulH = Math.hypot(z1[0], z1[1]) || 1;
+              var uxH = z1[0] / ulH, uyH = z1[1] / ulH;
+              return function (z) {
+                var ddH = z[0] * uxH + z[1] * uyH;
+                return [2 * ddH * uxH - z[0], 2 * ddH * uyH - z[1]];
+              };
+            }
+            var r2H = cH[0] * cH[0] + cH[1] * cH[1] - 1;
+            return function (z) {
+              var dxH = z[0] - cH[0], dyH = z[1] - cH[1];
+              var denH = dxH * dxH + dyH * dyH || 1e-12;
+              return [cH[0] + (r2H * dxH) / denH, cH[1] + (r2H * dyH) / denH];
+            };
+          }
+          var reflsH = [];
+          for (var ebH = 0; ebH < pH; ebH++) reflsH.push(reflH(baseH[ebH], baseH[(ebH + 1) % pH]));
+          var limitH = [0.82, 0.88, 0.92, 0.955, 0.985][comp - 1];
+          var seenH = { "0,0": true };
+          var polysH = [];
+          var queueH = [{ f: function (z) { return [z[0], z[1]]; }, depth: 0 }];
+          var guardH = 0;
+          while (queueH.length && polysH.length < 1600 && guardH++ < 8000) {
+            var curH = queueH.shift();
+            polysH.push(curH);
+            if (curH.depth > 16) continue;
+            for (var eb2H = 0; eb2H < pH; eb2H++) {
+              var f2H = (function (TfH, reH) {
+                return function (z) { return TfH(reH(z)); };
+              })(curH.f, reflsH[eb2H]);
+              var ctrH = f2H([0, 0]);
+              if (Math.hypot(ctrH[0], ctrH[1]) > limitH) continue;
+              var keyH = Math.round(ctrH[0] * 1000) + "," + Math.round(ctrH[1] * 1000);
+              if (seenH[keyH]) continue;
+              seenH[keyH] = true;
+              queueH.push({ f: f2H, depth: curH.depth + 1 });
+            }
+          }
+          // sample the geodesic arc z1→z2: the arc of the orthogonal
+          // circle passing through its point nearest the center
+          function geoArcH(z1, z2) {
+            var cH = geoCircH(z1, z2);
+            if (!cH) return [z1, z2];
+            var rH = Math.sqrt(Math.max(1e-6, cH[0] * cH[0] + cH[1] * cH[1] - 1));
+            var clH = Math.hypot(cH[0], cH[1]);
+            var nxH = cH[0] * (1 - rH / clH), nyH = cH[1] * (1 - rH / clH);
+            var a1H = Math.atan2(z1[1] - cH[1], z1[0] - cH[0]);
+            var a2H = Math.atan2(z2[1] - cH[1], z2[0] - cH[0]);
+            var anH = Math.atan2(nyH - cH[1], nxH - cH[0]);
+            var TAUH = Math.PI * 2;
+            var dccwH = ((a2H - a1H) % TAUH + TAUH) % TAUH;
+            var nccwH = ((anH - a1H) % TAUH + TAUH) % TAUH;
+            var deltaH = nccwH <= dccwH ? dccwH : dccwH - TAUH;
+            var outH = [], SEGSH = 5;
+            for (var saH = 0; saH <= SEGSH; saH++) {
+              var aaH = a1H + (deltaH * saH) / SEGSH;
+              outH.push([cH[0] + rH * Math.cos(aaH), cH[1] + rH * Math.sin(aaH)]);
+            }
+            return outH;
+          }
+          var cxH2 = W / 2, cyH2 = H / 2, rdH = Math.min(W, H) * 0.485;
+          L(circleD(cxH2, cyH2, rdH));
+          polysH.forEach(function (polyH) {
+            var vertsH = baseH.map(polyH.f);
+            var ptsH = [];
+            for (var e2H = 0; e2H < pH; e2H++) {
+              var arcH = geoArcH(vertsH[e2H], vertsH[(e2H + 1) % pH]);
+              for (var t2H = 0; t2H < arcH.length; t2H++) {
+                if (e2H > 0 && t2H === 0) continue;
+                ptsH.push([cxH2 + arcH[t2H][0] * rdH, cyH2 + arcH[t2H][1] * rdH]);
+              }
+            }
+            // alternating filled / outline rings read as the woven
+            // light-dark contrast of the classic circle-limit prints
+            if (polyH.depth % 2 === 0) B(polyD(ptsH), 0.5);
+            else L(polyD(ptsH));
           });
         }
         return items;
