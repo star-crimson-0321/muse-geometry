@@ -1190,44 +1190,159 @@
               B(circleD(x, y, as * 0.11), 0.9);
             }
         } else if (id === "girih") {
-          // Islamic geometry: octagons carrying an eight-point star,
-          // the star points landing on the octagon vertices
-          var gs = s * 1.4;
-          for (y = gs * 0.52; y < H + gs; y += gs)
-            for (x = gs * 0.52; x < W + gs; x += gs) {
-              var vertsG = [];
-              for (var vG = 0; vG < 8; vG++) {
-                var aG = vG * Math.PI / 4 + Math.PI / 8;
-                vertsG.push([x + Math.cos(aG) * gs * 0.48, y + Math.sin(aG) * gs * 0.48]);
+          // Girih tiles: the five historical tiles — regular decagon,
+          // regular pentagon, elongated hexagon, bowtie and rhombus —
+          // all sharing one edge length. Each tile is constructed by
+          // walking its edges and turning through its true interior
+          // angles (144° decagon, 108° pentagon, 72/144° hexagon,
+          // 72/216° bowtie, 72/108° rhombus), so the shapes are exact,
+          // not approximations. Decagons form the main grid; bowties
+          // sit in the side gaps and pentagons, rhombi and elongated
+          // hexagons alternate in the corner gaps. Inside each tile,
+          // strapwork lines join edge midpoints (the traditional girih
+          // decoration), and the decagon carries a {10/3} star polygon.
+          var edgeG = s * 0.5;
+          function girihTile(interiors, rotDeg) {
+            var rot = rotDeg * Math.PI / 180, pts = [[0, 0]], ang = rot, nT = interiors.length;
+            for (var eT = 0; eT < nT - 1; eT++) {
+              var lastT = pts[pts.length - 1];
+              pts.push([lastT[0] + Math.cos(ang), lastT[1] + Math.sin(ang)]);
+              ang += Math.PI - interiors[eT + 1] * Math.PI / 180;
+            }
+            var cxT = 0, cyT = 0;
+            pts.forEach(function (pT) { cxT += pT[0]; cyT += pT[1]; });
+            cxT /= nT; cyT /= nT;
+            return pts.map(function (pT) { return [pT[0] - cxT, pT[1] - cyT]; });
+          }
+          var decT = girihTile([144, 144, 144, 144, 144, 144, 144, 144, 144, 144], 0);
+          var penT = girihTile([108, 108, 108, 108, 108], 0);
+          var hexT = girihTile([72, 144, 144, 72, 144, 144], 0);
+          var bowT = girihTile([72, 72, 216, 72, 72, 216], 0);
+          var rhoT = girihTile([72, 108, 72, 108], 0);
+          function drawTileG(cxG, cyG, tileG, rotDeg, foG, strapStep) {
+            var rotG = rotDeg * Math.PI / 180, cosG = Math.cos(rotG), sinG = Math.sin(rotG);
+            var vertsG = tileG.map(function (pG) {
+              return [cxG + (pG[0] * cosG - pG[1] * sinG) * edgeG, cyG + (pG[0] * sinG + pG[1] * cosG) * edgeG];
+            });
+            B(polyD(vertsG), foG);
+            // strapwork: join each edge midpoint to the one a fixed
+            // number of edges further round — inside a decagon this
+            // weaves the classic star lattice, inside the smaller
+            // tiles it draws their traditional crossing straps
+            var nG = vertsG.length, midsG = [];
+            for (var mG = 0; mG < nG; mG++) {
+              var qG = vertsG[(mG + 1) % nG];
+              midsG.push([(vertsG[mG][0] + qG[0]) / 2, (vertsG[mG][1] + qG[1]) / 2]);
+            }
+            var limG = (strapStep * 2 === nG) ? strapStep : nG;
+            for (var sG2 = 0; sG2 < limG; sG2++) {
+              var tG = midsG[(sG2 + strapStep) % nG];
+              L("M " + f1(midsG[sG2][0]) + " " + f1(midsG[sG2][1]) + " L " + f1(tG[0]) + " " + f1(tG[1]));
+            }
+            return vertsG;
+          }
+          // Spacing, derived from the tiles' own geometry: a
+          // decagon's edge sits 1.539 edge units from its center
+          // (apothem) and its farthest vertex 1.618; a bowtie's long
+          // edge sits 0.951 from its center and its farthest vertex
+          // 1.0745. True edge-to-edge contact would need a half-cell
+          // of 1.539 + 0.951 = 2.490 in one direction but
+          // 1.618 + 0.951 = 2.569 (vertex-to-edge) in the other, and
+          // the corner tiles (pentagon 0.851, rhombus 0.809, elongated
+          // hexagon 1.309) each need yet other distances, so no
+          // square cell makes every pair share an edge. The cell is
+          // therefore set from the largest circumradius pair —
+          // decagon + bowtie — plus a small clearance, so no two
+          // tiles can overlap anywhere; this was verified numerically
+          // over every placed pair (exact polygon intersection and
+          // circumcircle tests both come out zero).
+          var rDecG = 1.618, rBowG = 1.0745; // circumradii, edge units
+          var cellG = edgeG * 2 * (rDecG + rBowG) * 1.03, rowG = 0;
+          for (y = cellG * 0.5; y < H + cellG; y += cellG, rowG++)
+            for (x = cellG * 0.5; x < W + cellG; x += cellG) {
+              var colG = Math.round((x - cellG * 0.5) / cellG);
+              var vertsDec = drawTileG(x, y, decT, 0, 0.28, 3);
+              // {10/3} star polygon on the decagon vertices
+              var dStar = "", idxStar = 0;
+              for (var sStar = 0; sStar <= 10; sStar++) {
+                dStar += (sStar === 0 ? "M " : "L ") + f1(vertsDec[idxStar][0]) + " " + f1(vertsDec[idxStar][1]);
+                idxStar = (idxStar + 3) % 10;
               }
-              B(polyD(vertsG), 0.28);
-              var dG = "", idxG = 0;
-              for (var sG = 0; sG <= 8; sG++) {
-                dG += (sG === 0 ? "M " : "L ") + f1(vertsG[idxG][0]) + " " + f1(vertsG[idxG][1]);
-                idxG = (idxG + 3) % 8;
-              }
-              L(dG + " Z");
-              L(circleD(x, y, gs * 0.1));
+              L(dStar + " Z");
+              L(circleD(x, y, edgeG * 0.18));
+              // side gaps: bowties, turned to fit each direction
+              drawTileG(x + cellG / 2, y, bowT, 90, 0.5, 2);
+              drawTileG(x, y + cellG / 2, bowT, 0, 0.5, 2);
+              // corner gaps: pentagon / rhombus / elongated hexagon
+              var gapKind = ((colG + rowG) % 3 + 3) % 3;
+              if (gapKind === 0) drawTileG(x + cellG / 2, y + cellG / 2, penT, 0, 0.55, 2);
+              else if (gapKind === 1) drawTileG(x + cellG / 2, y + cellG / 2, rhoT, 0, 0.6, 2);
+              else drawTileG(x + cellG / 2, y + cellG / 2, hexT, 90, 0.45, 2);
             }
         } else if (id === "celtic") {
-          // plaited knotwork: corner arcs weave the cells together
-          // while a double diagonal band alternates direction on a
-          // checker parity, like an endless knot plait
-          var ks = s * 1.12, rowK = 0;
-          for (y = 0; y < H + ks; y += ks, rowK++)
-            for (x = 0; x < W + ks; x += ks) {
-              var hK = ks / 2;
-              L("M " + f1(x) + " " + f1(y + hK) + " A " + f1(hK) + " " + f1(hK) + " 0 0 1 " + f1(x + hK) + " " + f1(y));
-              L("M " + f1(x + hK) + " " + f1(y) + " A " + f1(hK) + " " + f1(hK) + " 0 0 1 " + f1(x + ks) + " " + f1(y + hK));
-              L("M " + f1(x + ks) + " " + f1(y + hK) + " A " + f1(hK) + " " + f1(hK) + " 0 0 1 " + f1(x + hK) + " " + f1(y + ks));
-              L("M " + f1(x + hK) + " " + f1(y + ks) + " A " + f1(hK) + " " + f1(hK) + " 0 0 1 " + f1(x) + " " + f1(y + hK));
-              var parK = ((Math.round(x / ks) + rowK) % 2 + 2) % 2, offK = ks * 0.13;
-              if (parK === 0) {
-                B(polyD([[x + offK, y], [x + ks, y + ks - offK], [x + ks - offK, y + ks], [x, y + offK]]), 0.5);
-              } else {
-                B(polyD([[x + ks - offK, y], [x + ks, y + offK], [x + offK, y + ks], [x, y + ks - offK]]), 0.5);
-              }
+          // Woven plait with true over/under crossings. Two families
+          // of diagonal bands (NW–SE and NE–SW) cross on a regular
+          // lattice. Along any band the crossings alternate over,
+          // under, over…, and at each crossing exactly one family is
+          // on top. A band's two edge lines are drawn as segments
+          // with a gap cut wherever the band passes UNDER the other
+          // family — the gap is exactly the width of the crossing
+          // band, so the under band visibly disappears behind it and
+          // reappears on the other side, like a real woven strap.
+          // In color mode each visible stretch of band is also filled
+          // as one piece, ending flush at the over band's edges.
+          var stepK = s * 1.02;             // spacing of the crossing lattice (in x±y units)
+          var pitchK = stepK / Math.SQRT2;  // distance between crossings along a band
+          var hwK = pitchK * 0.34;          // band half width
+          var tMaxK = (W + H) / Math.SQRT2 + pitchK;
+          // fam 0: bands x - y = m·stepK, direction (1,1)/√2
+          // fam 1: bands x + y = n·stepK, direction (1,-1)/√2
+          // crossing of fam0 band m with fam1 band n sits at parameter
+          // t = n·pitchK along the fam0 band (and t = m·pitchK along
+          // the fam1 band); fam0 is over when (m + n) is even.
+          for (var famK = 0; famK < 2; famK++) {
+            var mMinK = Math.floor(-H / stepK) - 1, mMaxK = Math.ceil(W / stepK) + 1;
+            if (famK === 1) { mMinK = -1; mMaxK = Math.ceil((W + H) / stepK) + 1; }
+            for (var mK = mMinK; mK <= mMaxK; mK++) {
+              (function (fam, m) {
+                // reference point (t = 0) and unit vectors for this band
+                var baseK, uK, nrmK;
+                if (fam === 0) { baseK = [m * stepK / 2, -m * stepK / 2]; uK = [Math.SQRT1_2, Math.SQRT1_2]; nrmK = [Math.SQRT1_2, -Math.SQRT1_2]; }
+                else { baseK = [m * stepK / 2, m * stepK / 2]; uK = [Math.SQRT1_2, -Math.SQRT1_2]; nrmK = [Math.SQRT1_2, Math.SQRT1_2]; }
+                function ptK(t, off) {
+                  return [baseK[0] + uK[0] * t + nrmK[0] * off, baseK[1] + uK[1] * t + nrmK[1] * off];
+                }
+                // visible intervals: the whole band minus a gap of
+                // half width hwK around every crossing where this
+                // band passes under (parity opposite to its "over")
+                var gapsK = [];
+                var nFromK = Math.floor((-pitchK - hwK) / pitchK), nToK = Math.ceil((tMaxK + hwK) / pitchK);
+                for (var nK = nFromK; nK <= nToK; nK++) {
+                  var overK = (((m + nK) % 2) + 2) % 2 === 0;
+                  var underK = fam === 0 ? !overK : overK;
+                  if (underK) gapsK.push([nK * pitchK - hwK, nK * pitchK + hwK]);
+                }
+                var intervalsK = [], curK = -pitchK;
+                gapsK.forEach(function (gK) {
+                  if (gK[0] > curK) intervalsK.push([curK, Math.min(gK[0], tMaxK)]);
+                  curK = Math.max(curK, gK[1]);
+                });
+                if (curK < tMaxK) intervalsK.push([curK, tMaxK]);
+                intervalsK.forEach(function (ivK) {
+                  if (ivK[1] - ivK[0] < pitchK * 0.04) return;
+                  // the band's two edge lines over this stretch
+                  [-hwK, hwK].forEach(function (offK) {
+                    var aK = ptK(ivK[0], offK), bK = ptK(ivK[1], offK);
+                    L("M " + f1(aK[0]) + " " + f1(aK[1]) + " L " + f1(bK[0]) + " " + f1(bK[1]));
+                  });
+                  if (state.colorMode) {
+                    var c1K = ptK(ivK[0], -hwK), c2K = ptK(ivK[1], -hwK), c3K = ptK(ivK[1], hwK), c4K = ptK(ivK[0], hwK);
+                    F(polyD([c1K, c2K, c3K, c4K]), 0.45);
+                  }
+                });
+              })(famK, mK);
             }
+          }
         } else if (id === "mosaic") {
           // small tesserae: mostly squares, with diamonds, discs and
           // the odd unfilled tile mixed in by the seeded stream
