@@ -250,6 +250,20 @@
       .swatch.ink-swatch { background: linear-gradient(135deg, #fdfcf8 50%, #26221d 50%); }
       .sep { width: 1px; align-self: stretch; background: var(--panel-border); margin: 2px 2px; }
       .dl-group { display: flex; gap: 6px; margin-left: auto; }
+      .cat-chips .chip { font-size: 12px; padding: 6px 11px; }
+      #patternChips {
+        max-height: 84px;
+        overflow-y: auto;
+        align-content: flex-start;
+        padding: 2px;
+      }
+      #patternChips .chip { font-size: 12.5px; padding: 7px 12px; }
+      .row-label {
+        font-size: 11px;
+        color: var(--ink-dim);
+        letter-spacing: 0.08em;
+        white-space: nowrap;
+      }
 
       /* ---------- toast ---------- */
       #toast {
@@ -300,11 +314,12 @@
 
     <div id="controls" class="chrome">
       <div class="row">
-        <div class="chips" role="group" aria-label="模様の種類">
-          <button type="button" class="chip" data-mode="kaleido" aria-pressed="true">万華鏡</button>
-          <button type="button" class="chip" data-mode="tile" aria-pressed="false">タイル</button>
-          <button type="button" class="chip" data-mode="fractal" aria-pressed="false">フラクタル・螺旋</button>
-        </div>
+        <div class="chips cat-chips" role="group" aria-label="模様の分類" id="catChips"></div>
+      </div>
+      <div class="row">
+        <div class="chips" role="group" aria-label="模様の種類" id="patternChips"></div>
+      </div>
+      <div class="row">
         <button type="button" class="btn-ghost" id="replayBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
           描き直す
@@ -313,7 +328,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
           自動再生
         </button>
-        <span id="autoModesHint" style="display:none; font-size:12px; color:var(--ink-dim)">自動再生中は種類を複数選べます。次の模様から順に切り替わります</span>
+        <span id="autoModesHint" style="display:none; font-size:12px; color:var(--ink-dim)">自動再生中は分類をまたいで模様を複数選べます。次の模様から順に切り替わります</span>
         <button type="button" class="btn-generate" id="genBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
           ランダム生成
@@ -400,8 +415,52 @@
         pastel: { name: "パステル", bg: "#fdfbf7", colors: ["#e58aa5", "#eda94f", "#7fb069", "#5da9c4", "#9b8ec9", "#d67ab1"] },
         neon:   { name: "ネオン", bg: "#14141f", colors: ["#00f5d4", "#00bbf9", "#f15bb5", "#fee440", "#9b5de5"] }
       };
+      /* ================= pattern catalog (phase 1) =================
+         Categories across the top, patterns of the chosen category
+         below. "classic" keeps the three original free-form modes;
+         basic / polygon / wagara are the named traditional patterns.
+         Later phases add the world / math categories here. */
+      var CATEGORIES = [
+        { id: "classic", name: "今までの模様" },
+        { id: "basic", name: "基本" },
+        { id: "polygon", name: "多角形" },
+        { id: "wagara", name: "和柄" }
+      ];
+      var PATTERNS = [
+        { id: "kaleido", name: "万華鏡", cat: "classic" },
+        { id: "tile", name: "タイル", cat: "classic" },
+        { id: "fractal", name: "フラクタル・螺旋", cat: "classic" },
+        { id: "stripe", name: "ストライプ", cat: "basic" },
+        { id: "check", name: "チェック", cat: "basic" },
+        { id: "dots", name: "ドット", cat: "basic" },
+        { id: "gingham", name: "ギンガムチェック", cat: "basic" },
+        { id: "tartan", name: "タータンチェック", cat: "basic" },
+        { id: "houndstooth", name: "千鳥格子", cat: "basic" },
+        { id: "herringbone", name: "ヘリンボーン", cat: "basic" },
+        { id: "chevron", name: "シェブロン", cat: "basic" },
+        { id: "argyle", name: "アーガイル", cat: "basic" },
+        { id: "ichimatsu", name: "市松模様", cat: "polygon" },
+        { id: "uroko", name: "鱗模様", cat: "polygon" },
+        { id: "kikko", name: "亀甲模様", cat: "polygon" },
+        { id: "honeycomb", name: "ハニカム", cat: "polygon" },
+        { id: "diamond", name: "菱形模様", cat: "polygon" },
+        { id: "tessellation", name: "テッセレーション", cat: "polygon" },
+        { id: "asanoha", name: "麻の葉模様", cat: "wagara" },
+        { id: "seigaiha", name: "青海波", cat: "wagara" },
+        { id: "yagasuri", name: "矢絣", cat: "wagara" },
+        { id: "kagome", name: "籠目模様", cat: "wagara" },
+        { id: "shippo", name: "七宝模様", cat: "wagara" },
+        { id: "raimon", name: "雷文", cat: "wagara" }
+      ];
+      var PATTERN_IDS = PATTERNS.map(function (p) { return p.id; });
+      function patternCat(id) {
+        for (var i = 0; i < PATTERNS.length; i++) if (PATTERNS[i].id === id) return PATTERNS[i].cat;
+        return "classic";
+      }
+
       var state = {
         mode: "kaleido",
+        cat: "classic",
         seed: 1,
         stroke: 1.5,
         complexity: 3,
@@ -413,8 +472,7 @@
         scheme: "paper",
         colorMode: false,
         palette: "vivid",
-        paths: [],
-        colors: null,
+        items: [],
         W: 0,
         H: 0
       };
@@ -430,6 +488,7 @@
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
             mode: state.mode,
+            cat: state.cat,
             seed: state.seed,
             stroke: state.stroke,
             complexity: state.complexity,
@@ -455,9 +514,14 @@
         var s;
         try { s = JSON.parse(raw); } catch (e) { return false; }
         if (!s || typeof s !== "object") return false;
-        var modes = ["kaleido", "tile", "fractal"];
+        var modes = PATTERN_IDS;
         var n;
         if (modes.indexOf(s.mode) !== -1) state.mode = s.mode;
+        if (typeof s.cat === "string" && CATEGORIES.some(function (c) { return c.id === s.cat; })) {
+          state.cat = s.cat;
+        } else {
+          state.cat = patternCat(state.mode);
+        }
         if (typeof s.seed === "number" && isFinite(s.seed) && s.seed >= 0) {
           state.seed = Math.floor(s.seed) % 1000000000;
         }
@@ -783,53 +847,316 @@
         return paths;
       }
 
+      /* ================= named patterns (phase 1) =================
+         Each generator returns raw items { d, k, fo }:
+           k "l" = line only, "f" = area (outline in mono, filled in
+           color), "b" = area with its own outline in color.
+         Randomness stays inside the agreed scope: overall size and
+         density (via complexity + a seeded size factor), line width
+         (the slider), color (the palette) and a slight seeded jitter
+         ("崩し") on vertices — the motif itself is never deformed. */
+      function f1(v) { return Math.round(v * 10) / 10; }
+      function polyD(pts) {
+        var d = "";
+        for (var i = 0; i < pts.length; i++) d += (i === 0 ? "M " : "L ") + f1(pts[i][0]) + " " + f1(pts[i][1]);
+        return d + " Z";
+      }
+      function circleD(cx, cy, r) {
+        return "M " + f1(cx - r) + " " + f1(cy) + " A " + f1(r) + " " + f1(r) + " 0 1 0 " + f1(cx + r) + " " + f1(cy) +
+               " A " + f1(r) + " " + f1(r) + " 0 1 0 " + f1(cx - r) + " " + f1(cy);
+      }
+      function rectD(x, y, w, h) { return polyD([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]); }
+      function hexPts(cx, cy, r, pointy) {
+        var pts = [];
+        for (var i = 0; i < 6; i++) {
+          var a = (Math.PI / 3) * i + (pointy ? 0 : Math.PI / 6);
+          pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+        }
+        return pts;
+      }
+      /* iterate a pointy-top hexagon tiling; cb(cx, cy, col, row) */
+      function hexGrid(W, H, r, cb) {
+        var w = Math.sqrt(3) * r, rowH = 1.5 * r;
+        var row = 0;
+        for (var y = -r; y < H + r; y += rowH, row++) {
+          var off = (row % 2) ? w / 2 : 0;
+          var col = 0;
+          for (var x = -w + off; x < W + w; x += w, col++) cb(x, y, col, row);
+        }
+      }
+      function rotRectD(cx, cy, len, wid, ang) {
+        var c = Math.cos(ang), s = Math.sin(ang), hl = len / 2, hw = wid / 2, pts = [];
+        [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].forEach(function (p) {
+          pts.push([cx + p[0] * c - p[1] * s, cy + p[0] * s + p[1] * c]);
+        });
+        return polyD(pts);
+      }
+
+      function genNamed(id, rng, W, H) {
+        var comp = state.complexity;
+        var items = [];
+        function L(d) { items.push({ d: d, k: "l" }); }
+        function F(d, fo) { items.push({ d: d, k: "f", fo: fo }); }
+        function B(d, fo) { items.push({ d: d, k: "b", fo: fo }); }
+        // density: complexity 1..5 -> larger..smaller cells, plus a
+        // seeded size factor so the same kind varies between seeds
+        var div = 4.5 + comp * 1.6;
+        var s = (Math.min(W, H) / div) * rf(rng, 0.85, 1.12);
+        var jit = s * 0.018; // slight breakage only
+        function J(v) { return v + rf(rng, -jit, jit); }
+        var x, y, i, j;
+
+        if (id === "stripe") {
+          var dirS = ri(rng, 0, 2); // 0 vertical, 1 horizontal, 2 diagonal
+          var band = s * rf(rng, 0.7, 1.3);
+          var nB = Math.ceil((dirS === 2 ? W + H : dirS === 0 ? W : H) / band) + 2;
+          for (i = 0; i < nB; i++) {
+            var o = i * band;
+            if (i % 2 === 0) {
+              if (dirS === 0) F(rectD(o, -4, band, H + 8));
+              else if (dirS === 1) F(rectD(-4, o, W + 8, band));
+              else F(polyD([[o, -4], [o + band, -4], [o + band - H - 8, H + 4], [o - H - 8, H + 4]]));
+            }
+            if (dirS === 0) L("M " + f1(o) + " -4 L " + f1(o) + " " + f1(H + 4));
+            else if (dirS === 1) L("M -4 " + f1(o) + " L " + f1(W + 4) + " " + f1(o));
+            else L("M " + f1(o) + " -4 L " + f1(o - H - 8) + " " + f1(H + 4));
+          }
+        } else if (id === "check") {
+          for (x = 0; x <= W + s; x += s) L("M " + f1(x) + " 0 L " + f1(x) + " " + H);
+          for (y = 0; y <= H + s; y += s) L("M 0 " + f1(y) + " L " + W + " " + f1(y));
+          // in color mode every other square takes a soft fill
+          var ci = 0;
+          for (y = 0; y < H; y += s, ci++) for (x = 0, j = ci; x < W; x += s, j++)
+            if (j % 2 === 0) F(rectD(x, y, s, s), 0.35);
+        } else if (id === "dots") {
+          var dr = s * rf(rng, 0.2, 0.34), rowD = 0;
+          for (y = s / 2; y < H + dr; y += s, rowD++)
+            for (x = s / 2 + (rowD % 2 ? s / 2 : 0); x < W + dr; x += s)
+              B(circleD(J(x), J(y), dr));
+        } else if (id === "gingham") {
+          var gb = s * rf(rng, 0.8, 1.1);
+          for (x = 0; x < W; x += gb * 2) F(rectD(x, 0, gb, H), 0.45);
+          for (y = 0; y < H; y += gb * 2) F(rectD(0, y, W, gb), 0.45);
+          for (x = 0; x <= W; x += gb) L("M " + f1(x) + " 0 L " + f1(x) + " " + H);
+          for (y = 0; y <= H; y += gb) L("M 0 " + f1(y) + " L " + W + " " + f1(y));
+        } else if (id === "tartan") {
+          var widths = [0.9, 0.28, 0.55, 0.28].map(function (f) { return s * f * rf(rng, 0.85, 1.15); });
+          var period = widths.reduce(function (a, b) { return a + b; }, 0);
+          for (x = -period; x < W + period; x += period) {
+            var ox = x;
+            widths.forEach(function (wd, wi) { if (wi % 2 === 0) F(rectD(ox, 0, wd, H), 0.5); L("M " + f1(ox) + " 0 L " + f1(ox) + " " + H); ox += wd; });
+          }
+          for (y = -period; y < H + period; y += period) {
+            var oy = y;
+            widths.forEach(function (wd, wi) { if (wi % 2 === 0) F(rectD(0, oy, W, wd), 0.5); L("M 0 " + f1(oy) + " L " + W + " " + f1(oy)); oy += wd; });
+          }
+        } else if (id === "houndstooth") {
+          // broken-check tile: filled squares interlocked with
+          // diagonal triangles, read as the classic dogtooth repeat
+          var hs = s;
+          for (y = -hs; y < H + hs; y += hs) for (x = -hs; x < W + hs; x += hs) {
+            var par = ((Math.round(x / hs) + Math.round(y / hs)) % 2 + 2) % 2;
+            if (par === 0) {
+              B(rectD(x, y, hs, hs));
+              B(polyD([[x + hs, y], [x + hs * 1.5, y + hs * 0.5], [x + hs, y + hs]]));
+              B(polyD([[x, y + hs], [x + hs * 0.5, y + hs * 1.5], [x + hs, y + hs]]));
+            } else {
+              L("M " + f1(x) + " " + f1(y + hs) + " L " + f1(x + hs) + " " + f1(y));
+              B(polyD([[x + hs * 0.5, y + hs * 0.5], [x + hs, y], [x + hs, y + hs]]), 0.85);
+            }
+          }
+        } else if (id === "herringbone") {
+          var len = s * 2.1, wid = s * 0.52, stp = s * 0.74;
+          var rr2 = 0;
+          for (y = -len; y < H + len; y += stp, rr2++)
+            for (x = -len; x < W + len; x += stp)
+              B(rotRectD(x + (rr2 % 2 ? stp / 2 : 0), y, len, wid, ((Math.round(x / stp) + rr2) % 2 ? -1 : 1) * Math.PI / 4));
+        } else if (id === "chevron") {
+          var cw = s, ch = s * 0.62, rowC = 0;
+          for (y = -ch; y < H + ch * 2; y += ch, rowC++) {
+            var ptsTop = [], ptsBot = [];
+            for (x = -cw; x <= W + cw; x += cw) {
+              var peak = ((Math.round(x / cw) % 2) + 2) % 2 === 0;
+              ptsTop.push([x, y + (peak ? 0 : ch)]);
+              ptsBot.push([x, y + ch + (peak ? 0 : ch)]);
+            }
+            if (rowC % 2 === 0) F(polyD(ptsTop.concat(ptsBot.reverse())), 0.8);
+            L(ptsTop.map(function (p, pi) { return (pi === 0 ? "M " : "L ") + f1(p[0]) + " " + f1(p[1]); }).join(" "));
+          }
+        } else if (id === "argyle") {
+          var aw = s * 1.15, ah = s * 1.5, rowA = 0;
+          for (y = -ah; y < H + ah; y += ah / 2, rowA++)
+            for (x = -aw; x < W + aw; x += aw) {
+              var cxA = x + (rowA % 2 ? aw / 2 : 0), cyA = y;
+              B(polyD([[J(cxA), cyA - ah / 2], [cxA + aw / 2, J(cyA)], [J(cxA), cyA + ah / 2], [cxA - aw / 2, J(cyA)]]));
+            }
+          var slope = ah / aw;
+          for (var dOff = -H; dOff < W + H; dOff += aw) {
+            L("M " + f1(dOff) + " 0 L " + f1(dOff + H / slope) + " " + H);
+            L("M " + f1(dOff) + " 0 L " + f1(dOff - H / slope) + " " + H);
+          }
+        } else if (id === "ichimatsu") {
+          var ii = 0;
+          for (y = 0; y < H; y += s, ii++) for (x = 0, j = ii; x < W; x += s, j++) {
+            if (j % 2 === 0) B(rectD(x, y, s, s)); else L(rectD(x, y, s, s));
+          }
+        } else if (id === "uroko") {
+          var uw = s, uh = s * 0.86, rowU = 0;
+          for (y = -uh; y < H + uh; y += uh * 0.55, rowU++)
+            for (x = -uw + (rowU % 2 ? -uw / 2 : 0); x < W + uw; x += uw)
+              B(polyD([[J(x), y + uh], [x + uw / 2, J(y)], [x + uw, y + uh]]));
+        } else if (id === "kikko") {
+          hexGrid(W, H, s * 0.62, function (hx, hy) {
+            var pts = hexPts(hx, hy, s * 0.62, true);
+            B(polyD(pts));
+            L(polyD(hexPts(hx, hy, s * 0.34, true)));
+          });
+        } else if (id === "honeycomb") {
+          var flip = 0;
+          hexGrid(W, H, s * 0.62, function (hx, hy) {
+            if (flip++ % 3 === 0) B(polyD(hexPts(hx, hy, s * 0.62, false)));
+            else L(polyD(hexPts(hx, hy, s * 0.62, false)));
+          });
+        } else if (id === "diamond") {
+          var dw = s * 0.9, dh = s * 1.3, rowDm = 0;
+          for (y = -dh; y < H + dh; y += dh / 2, rowDm++)
+            for (x = -dw; x < W + dw; x += dw) {
+              var cxD = x + (rowDm % 2 ? dw / 2 : 0);
+              B(polyD([[cxD, y - dh / 2], [cxD + dw / 2, y], [cxD, y + dh / 2], [cxD - dw / 2, y]]));
+            }
+        } else if (id === "tessellation") {
+          // triangles + hexagons: pointy hexagons with the triangular
+          // gaps drawn in, a true gap-free tessellation
+          hexGrid(W, H, s * 0.6, function (hx, hy) {
+            var pts = hexPts(hx, hy, s * 0.6, true);
+            B(polyD(pts));
+            for (var vi = 0; vi < 6; vi++) {
+              var mid = [(pts[vi][0] + pts[(vi + 1) % 6][0]) / 2, (pts[vi][1] + pts[(vi + 1) % 6][1]) / 2];
+              L("M " + f1(hx) + " " + f1(hy) + " L " + f1(mid[0]) + " " + f1(mid[1]));
+            }
+          });
+        } else if (id === "asanoha") {
+          hexGrid(W, H, s * 0.66, function (hx, hy) {
+            var pts = hexPts(hx, hy, s * 0.66, true);
+            L(polyD(pts));
+            for (var vi = 0; vi < 6; vi++) {
+              var v = pts[vi], mid = [(pts[vi][0] + pts[(vi + 1) % 6][0]) / 2, (pts[vi][1] + pts[(vi + 1) % 6][1]) / 2];
+              L("M " + f1(hx) + " " + f1(hy) + " L " + f1(v[0]) + " " + f1(v[1]));
+              L("M " + f1(hx) + " " + f1(hy) + " L " + f1(mid[0]) + " " + f1(mid[1]));
+              L(polyD([[hx, hy], v, mid]));
+            }
+          });
+        } else if (id === "seigaiha") {
+          var sr = s * 0.62, rowS = 0;
+          for (y = sr * 0.4; y < H + sr; y += sr * 0.52, rowS++)
+            for (x = (rowS % 2 ? sr : 0); x < W + sr * 2; x += sr * 2) {
+              [1, 0.66, 0.33].forEach(function (fr) {
+                var r2 = sr * fr;
+                L("M " + f1(x - r2) + " " + f1(y) + " A " + f1(r2) + " " + f1(r2) + " 0 0 1 " + f1(x + r2) + " " + f1(y));
+              });
+              if (state.colorMode) F("M " + f1(x - sr) + " " + f1(y) + " A " + f1(sr) + " " + f1(sr) + " 0 0 1 " + f1(x + sr) + " " + f1(y) + " Z", 0.3);
+            }
+        } else if (id === "yagasuri") {
+          var yw = s * 0.95, yh = s * 1.5, colY = 0;
+          for (x = 0; x < W + yw; x += yw, colY++)
+            for (y = -yh + (colY % 2 ? -yh / 2 : 0); y < H + yh; y += yh) {
+              var cxY = x + yw / 2;
+              B(polyD([[cxY, y], [x + yw, y + yh * 0.42], [cxY + yw * 0.16, y + yh * 0.42], [cxY + yw * 0.16, y + yh], [cxY - yw * 0.16, y + yh], [cxY - yw * 0.16, y + yh * 0.42], [x, y + yh * 0.42]]));
+            }
+        } else if (id === "kagome") {
+          // woven bamboo: hexagons left open, triangles in the gaps
+          hexGrid(W, H, s * 0.58, function (hx, hy) {
+            L(polyD(hexPts(hx, hy, s * 0.42, true)));
+          });
+          var tw = Math.sqrt(3) * s * 0.58;
+          for (y = -s; y < H + s; y += s * 0.87) for (x = -s; x < W + s; x += tw)
+            L(polyD([[x, y], [x + tw * 0.28, y + s * 0.42], [x - tw * 0.28, y + s * 0.42]]));
+        } else if (id === "shippo") {
+          var pr = s * 0.72;
+          for (y = pr * 0.4; y < H + pr; y += pr)
+            for (x = pr * 0.4; x < W + pr; x += pr) B(circleD(x, y, pr), 0.4);
+        } else if (id === "raimon") {
+          var cs = s * 1.15;
+          for (y = 0; y < H + cs; y += cs) for (x = 0; x < W + cs; x += cs) {
+            var inset = cs * 0.1, span = cs * 0.8, stepR = span / 6, dR = "", px = x + inset, py = y + inset, rem = span;
+            // square spiral, three turns inward
+            var dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+            dR = "M " + f1(px) + " " + f1(py);
+            for (var leg = 0; leg < 11 && rem > stepR * 0.6; leg++) {
+              var dd = dirs[leg % 4];
+              px += dd[0] * rem; py += dd[1] * rem;
+              dR += " L " + f1(px) + " " + f1(py);
+              if (leg % 2 === 1) rem -= stepR;
+            }
+            L(dR);
+            L(rectD(x + inset, y + inset, span, span));
+          }
+        }
+        return items;
+      }
+
       /* ================= render ================= */
-      /* build the paths (and, in color mode, one stroke color per path)
-         for the current seed / mode at a given canvas size. Colors are
-         drawn from the same seeded stream right after the geometry, so
-         the same seed always reproduces the same coloring. */
+      /* build the items (path + stroke/fill colors) for the current
+         seed / pattern at a given canvas size. In mono mode every
+         item is line-only (fill stays null, stroke falls back to the
+         scheme ink at draw time). In color mode lines take palette
+         colors and area items also take palette fills — both drawn
+         from the same seeded stream after the geometry, so a seed
+         always reproduces the same coloring. */
       function makePattern(W, H, margin) {
         var rng = mulberry32(state.seed);
         var cx = W / 2, cy = H / 2;
         var R = Math.min(W, H) / 2 - margin;
-        var paths;
-        if (state.mode === "kaleido") paths = genKaleido(rng, W, H, cx, cy, R);
-        else if (state.mode === "tile") paths = genTile(rng, W, H);
-        else paths = genFractal(rng, W, H, cx, cy, R);
-        var colors = null;
+        var raw;
+        if (state.mode === "kaleido") raw = genKaleido(rng, W, H, cx, cy, R).map(function (d) { return { d: d, k: "l" }; });
+        else if (state.mode === "tile") raw = genTile(rng, W, H).map(function (d) { return { d: d, k: "l" }; });
+        else if (state.mode === "fractal") raw = genFractal(rng, W, H, cx, cy, R).map(function (d) { return { d: d, k: "l" }; });
+        else raw = genNamed(state.mode, rng, W, H);
+        var items = [];
         if (state.colorMode) {
           var pal = PALETTES[state.palette].colors;
           var offset = ri(rng, 0, pal.length - 1);
-          colors = [];
-          for (var i = 0; i < paths.length; i++) colors.push(pal[(offset + i) % pal.length]);
+          var sc = 0, fc = 0;
+          raw.forEach(function (it, idx) {
+            var stroke = pal[(offset + sc++) % pal.length];
+            if (it.k === "l") {
+              items.push({ d: it.d, s: stroke, f: null, fo: 1 });
+            } else if (it.k === "f") {
+              items.push({ d: it.d, s: "none", f: pal[(offset + fc++) % pal.length], fo: it.fo || 1 });
+            } else {
+              items.push({ d: it.d, s: stroke, f: pal[(offset + fc++) % pal.length], fo: it.fo || 1 });
+            }
+          });
+        } else {
+          raw.forEach(function (it) { items.push({ d: it.d, s: null, f: null, fo: 1 }); });
         }
-        return { paths: paths, colors: colors };
+        return items;
       }
 
       function generate() {
         var W = patternEl.clientWidth || window.innerWidth;
         var H = patternEl.clientHeight || window.innerHeight;
         state.W = W; state.H = H;
-        var pat = makePattern(W, H, 16);
-        state.paths = pat.paths;
-        state.colors = pat.colors;
+        state.items = makePattern(W, H, 16);
         render(true);
       }
 
-      function buildSVG(W, H, paths, stroke, scheme, forExport, colors) {
+      function buildSVG(W, H, items, stroke, scheme, forExport) {
         var bg, groupStroke;
-        if (colors) {
+        if (state.colorMode) {
           bg = PALETTES[state.palette].bg;
           groupStroke = "";
         } else {
-          var sc = SCHEMES[scheme];
-          bg = sc.bg;
-          groupStroke = ' stroke="' + sc.line + '"';
+          var scm = SCHEMES[scheme];
+          bg = scm.bg;
+          groupStroke = ' stroke="' + scm.line + '"';
         }
         var body = "";
-        for (var i = 0; i < paths.length; i++) {
-          body += '<path d="' + paths[i] + '"' +
-            (colors ? ' stroke="' + colors[i % colors.length] + '"' : "") + "/>";
+        for (var i = 0; i < items.length; i++) {
+          var it = items[i];
+          body += '<path d="' + it.d + '"' +
+            (it.s ? ' stroke="' + it.s + '"' : "") +
+            (it.f ? ' fill="' + it.f + '" fill-opacity="' + (it.fo || 1) + '"' : "") + "/>";
         }
         var sizeAttrs = forExport
           ? ' width="' + W + '" height="' + H + '"'
@@ -842,7 +1169,7 @@
 
       function render(animate) {
         cancelDraw();
-        patternEl.innerHTML = buildSVG(state.W, state.H, state.paths, state.stroke, state.scheme, false, state.colors);
+        patternEl.innerHTML = buildSVG(state.W, state.H, state.items, state.stroke, state.scheme, false);
         seedLabel.textContent = "#" + state.seed;
         saveSettings();
         if (animate) startDraw();
@@ -881,7 +1208,10 @@
             var pool = state.autoModes.filter(function (m) { return m !== state.mode; });
             if (!pool.length) pool = state.autoModes;
             state.mode = pool[Math.floor(Math.random() * pool.length)];
+            state.cat = patternCat(state.mode);
+            buildPatternChips();
             refreshModeChips();
+            refreshCatChips();
             document.getElementById("symWrap").style.display = state.mode === "kaleido" ? "" : "none";
           }
           newSeed();
@@ -968,15 +1298,15 @@
       }
       function exportSVG() {
         // regenerate at export size so tiles / radii fit the square canvas
-        var pat = makePattern(1600, 1600, 24);
-        var svg = buildSVG(1600, 1600, pat.paths, state.stroke, state.scheme, true, pat.colors);
+        var items = makePattern(1600, 1600, 24);
+        var svg = buildSVG(1600, 1600, items, state.stroke, state.scheme, true);
         download("geometric-pattern-" + state.seed + ".svg", new Blob([svg], { type: "image/svg+xml" }));
         showToast("SVGを保存しました");
       }
       function exportPNG() {
         var size = 2000;
-        var pat = makePattern(size, size, 24);
-        var svg = buildSVG(size, size, pat.paths, state.stroke * (size / Math.max(state.W, 1)) * 0.6 + state.stroke * 0.4, state.scheme, true, pat.colors);
+        var items = makePattern(size, size, 24);
+        var svg = buildSVG(size, size, items, state.stroke * (size / Math.max(state.W, 1)) * 0.6 + state.stroke * 0.4, state.scheme, true);
         var img = new Image();
         var svgUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
         img.onload = function () {
@@ -996,42 +1326,79 @@
       }
 
       /* ================= controls ================= */
-      var modeChips = document.querySelectorAll("[data-mode]");
+      /* Category tabs across the top; the pattern chips below them are
+         rebuilt for the chosen category. While auto play is on, the
+         pattern chips become a multi-select set that spans categories:
+         switching tabs only changes which chips are visible, never the
+         selection, and the rotation draws from every selected kind. */
+      var catChipsEl = document.getElementById("catChips");
+      var patternChipsEl = document.getElementById("patternChips");
+      CATEGORIES.forEach(function (c) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip";
+        b.setAttribute("data-cat", c.id);
+        b.setAttribute("aria-pressed", "false");
+        b.textContent = c.name;
+        b.addEventListener("click", function () {
+          state.cat = c.id;
+          refreshCatChips();
+          buildPatternChips();
+          saveSettings();
+        });
+        catChipsEl.appendChild(b);
+      });
+      function refreshCatChips() {
+        catChipsEl.querySelectorAll("[data-cat]").forEach(function (c) {
+          c.setAttribute("aria-pressed", c.getAttribute("data-cat") === state.cat ? "true" : "false");
+        });
+      }
+      function buildPatternChips() {
+        patternChipsEl.innerHTML = "";
+        PATTERNS.filter(function (p) { return p.cat === state.cat; }).forEach(function (p) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "chip";
+          b.setAttribute("data-mode", p.id);
+          b.setAttribute("aria-pressed", "false");
+          b.textContent = p.name;
+          b.addEventListener("click", function () { onPatternChip(p.id); });
+          patternChipsEl.appendChild(b);
+        });
+        refreshModeChips();
+      }
       /* chip highlight: while auto play is on, every kind in
          state.autoModes is lit; otherwise only the current kind is */
       function refreshModeChips() {
-        modeChips.forEach(function (c) {
+        patternChipsEl.querySelectorAll("[data-mode]").forEach(function (c) {
           var m = c.getAttribute("data-mode");
           var on = state.autoPlay ? state.autoModes.indexOf(m) !== -1 : m === state.mode;
           c.setAttribute("aria-pressed", on ? "true" : "false");
         });
       }
-      modeChips.forEach(function (chip) {
-        chip.addEventListener("click", function () {
-          var m = chip.getAttribute("data-mode");
-          if (state.autoPlay) {
-            // during auto play the chips are a multi-select set:
-            // toggling only changes which kinds the rotation draws from
-            var idx = state.autoModes.indexOf(m);
-            if (idx === -1) {
-              state.autoModes.push(m);
-            } else {
-              if (state.autoModes.length === 1) {
-                showToast("自動再生には最低1種類の選択が必要です");
-                return;
-              }
-              state.autoModes.splice(idx, 1);
+      function onPatternChip(m) {
+        if (state.autoPlay) {
+          // during auto play the chips are a multi-select set:
+          // toggling only changes which kinds the rotation draws from
+          var idx = state.autoModes.indexOf(m);
+          if (idx === -1) {
+            state.autoModes.push(m);
+          } else {
+            if (state.autoModes.length === 1) {
+              showToast("自動再生には最低1種類の選択が必要です");
+              return;
             }
-            refreshModeChips();
-            saveSettings();
-            return;
+            state.autoModes.splice(idx, 1);
           }
-          state.mode = m;
           refreshModeChips();
-          document.getElementById("symWrap").style.display = state.mode === "kaleido" ? "" : "none";
-          generate();
-        });
-      });
+          saveSettings();
+          return;
+        }
+        state.mode = m;
+        refreshModeChips();
+        document.getElementById("symWrap").style.display = state.mode === "kaleido" ? "" : "none";
+        generate();
+      }
 
       var schemeBtns = document.querySelectorAll("[data-scheme]");
       schemeBtns.forEach(function (btn) {
@@ -1232,7 +1599,8 @@
         autoWaitEl.value = state.autoWait;
         autoWaitOut.textContent = state.autoWait + "秒";
         document.getElementById("symWrap").style.display = state.mode === "kaleido" ? "" : "none";
-        refreshModeChips();
+        refreshCatChips();
+        buildPatternChips();
         schemeBtns.forEach(function (b) {
           b.setAttribute("aria-pressed", b.getAttribute("data-scheme") === state.scheme ? "true" : "false");
         });
