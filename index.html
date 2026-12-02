@@ -1,0 +1,1156 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>幾何学模様ジェネレーター</title>
+    <style>
+      :root {
+        --bg: #f4f1ea;
+        --panel: #fbf9f5;
+        --panel-border: #ddd5c6;
+        --ink: #2b2620;
+        --ink-dim: #7a7264;
+        --accent: #b4492e;
+        --accent-ink: #ffffff;
+        --chip-bg: #ece6d9;
+        --chip-on: #2b2620;
+        --chip-on-ink: #fbf9f5;
+        --shadow: 0 10px 30px rgba(60, 48, 30, 0.14);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171512;
+          --panel: #211e1a;
+          --panel-border: #3b362e;
+          --ink: #ece5d8;
+          --ink-dim: #9a9081;
+          --accent: #d96040;
+          --accent-ink: #ffffff;
+          --chip-bg: #2e2a24;
+          --chip-on: #ece5d8;
+          --chip-on-ink: #1d1a16;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP",
+          "Yu Gothic UI", "Yu Gothic", system-ui, sans-serif;
+        overflow: hidden;
+      }
+      .serif {
+        font-family: "Hiragino Mincho ProN", "Hiragino Mincho Pro", "Noto Serif JP",
+          "Yu Mincho", serif;
+      }
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+
+      /* ---------- stage ---------- */
+      #stage {
+        position: fixed;
+        inset: 0;
+        background: var(--bg);
+      }
+      #pattern {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #pattern svg { display: block; width: 100%; height: 100%; }
+      body.fs-active #stage { background: var(--bg); }
+
+      /* ---------- auto-hide chrome ---------- */
+      .chrome {
+        transition: opacity 0.6s ease, visibility 0.6s ease;
+        opacity: 1;
+        visibility: visible;
+      }
+      body.idle .chrome { opacity: 0; visibility: hidden; pointer-events: none; }
+      body.idle, body.idle * { cursor: none !important; }
+
+      /* ---------- header ---------- */
+      header {
+        position: fixed;
+        top: 0; left: 0; right: 0;
+        z-index: 20;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px 20px;
+        pointer-events: none;
+      }
+      header > * { pointer-events: auto; }
+      .title-card {
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 12px;
+        padding: 10px 14px;
+        box-shadow: var(--shadow);
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        line-height: 1.25;
+      }
+      .seed-line {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: var(--ink-dim);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.04em;
+      }
+      .seed-line button {
+        min-height: 0;
+        padding: 2px 6px;
+        margin-left: 4px;
+        border: 1px solid var(--panel-border);
+        background: var(--panel);
+        color: var(--ink);
+        border-radius: 4px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .seed-line input[type="number"] {
+        width: 110px;
+        min-height: 0;
+        padding: 3px 6px;
+        margin-left: 6px;
+        border: 1px solid var(--panel-border);
+        background: var(--panel);
+        color: var(--ink);
+        border-radius: 4px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+      .head-actions { display: flex; gap: 8px; flex-shrink: 0; }
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border: 1px solid var(--panel-border);
+        background: var(--panel);
+        color: var(--ink);
+        border-radius: 999px;
+        font-size: 13px;
+        cursor: pointer;
+        box-shadow: var(--shadow);
+      }
+      .icon-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+      .icon-btn:active { transform: scale(0.97); }
+
+      /* ---------- control bar ---------- */
+      #controls {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        z-index: 20;
+        width: min(880px, calc(100vw - 24px));
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        padding: 12px 14px 10px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 10px;
+      }
+      .row + .row { margin-top: 10px; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .chip {
+        padding: 8px 14px;
+        border: 1px solid transparent;
+        background: var(--chip-bg);
+        color: var(--ink);
+        border-radius: 999px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .chip[aria-pressed="true"] {
+        background: var(--chip-on);
+        color: var(--chip-on-ink);
+      }
+      .btn-generate {
+        margin-left: auto;
+        padding: 9px 20px;
+        border: none;
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .btn-generate svg { width: 15px; height: 15px; }
+      .btn-generate:active { transform: scale(0.97); }
+      .btn-ghost {
+        padding: 8px 14px;
+        border: 1px solid var(--panel-border);
+        background: transparent;
+        color: var(--ink);
+        border-radius: 999px;
+        font-size: 13px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn-ghost svg { width: 15px; height: 15px; }
+      .btn-ghost[aria-pressed="true"] {
+        background: var(--chip-on);
+        color: var(--chip-on-ink);
+        border-color: var(--chip-on);
+      }
+      .slider {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        color: var(--ink-dim);
+        white-space: nowrap;
+      }
+      .slider input[type="range"] { width: 92px; accent-color: var(--accent); min-height: 2.25rem; }
+      .slider output {
+        min-width: 2ch;
+        text-align: right;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      .swatches { display: flex; gap: 6px; align-items: center; }
+      .swatch {
+        width: 26px; height: 26px;
+        min-height: 26px;
+        border-radius: 50%;
+        border: 2px solid var(--panel-border);
+        cursor: pointer;
+        padding: 0;
+      }
+      .swatch[aria-pressed="true"] { border-color: var(--accent); }
+      .swatch.dark-swatch { background: #1c1a17; }
+      .swatch.paper-swatch { background: #fdfcf8; }
+      .swatch.ink-swatch { background: linear-gradient(135deg, #fdfcf8 50%, #26221d 50%); }
+      .sep { width: 1px; align-self: stretch; background: var(--panel-border); margin: 2px 2px; }
+      .dl-group { display: flex; gap: 6px; margin-left: auto; }
+
+      /* ---------- toast ---------- */
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 130px;
+        transform: translateX(-50%) translateY(8px);
+        z-index: 30;
+        background: var(--chip-on);
+        color: var(--chip-on-ink);
+        font-size: 13px;
+        padding: 9px 18px;
+        border-radius: 999px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease, transform 0.3s ease;
+        white-space: nowrap;
+      }
+      #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+      @media (max-width: 640px) {
+        h1 { font-size: 18px; }
+        header { padding: 12px 14px; }
+        #controls { bottom: 12px; padding: 10px 12px 8px; }
+        .btn-generate { margin-left: 0; width: 100%; justify-content: center; }
+        .dl-group { margin-left: 0; }
+        .slider input[type="range"] { width: 74px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <div id="pattern" role="img" aria-label="ランダムに生成された幾何学模様の線画"></div>
+    </div>
+
+    <header class="chrome">
+      <div class="title-card">
+        <h1 class="serif">幾何学模様ジェネレーター</h1>
+        <p class="seed-line">シード <span id="seedLabel">—</span><button type="button" id="seedBtn">シードを指定</button><span id="seedForm" hidden><input type="number" id="seedField" min="0" max="999999999" placeholder="番号を入力" aria-label="シード番号" /><button type="button" id="seedApply">適用</button></span></p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="icon-btn" id="fsBtn" aria-label="全画面表示">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+          <span id="fsLabel">全画面</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="controls" class="chrome">
+      <div class="row">
+        <div class="chips" role="group" aria-label="模様の種類">
+          <button type="button" class="chip" data-mode="kaleido" aria-pressed="true">万華鏡</button>
+          <button type="button" class="chip" data-mode="tile" aria-pressed="false">タイル</button>
+          <button type="button" class="chip" data-mode="fractal" aria-pressed="false">フラクタル・螺旋</button>
+        </div>
+        <button type="button" class="btn-ghost" id="replayBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
+          描き直す
+        </button>
+        <button type="button" class="btn-ghost" id="autoBtn" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          自動再生
+        </button>
+        <span id="autoModesHint" style="display:none; font-size:12px; color:var(--ink-dim)">自動再生中は種類を複数選べます。次の模様から順に切り替わります</span>
+        <button type="button" class="btn-generate" id="genBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          ランダム生成
+        </button>
+      </div>
+      <div class="row">
+        <label class="slider">線の太さ
+          <input type="range" id="strokeW" min="0.5" max="4" step="0.25" value="1.5" />
+          <output id="strokeWOut">1.5</output>
+        </label>
+        <label class="slider">複雑さ
+          <input type="range" id="complexity" min="1" max="5" step="1" value="3" />
+          <output id="complexityOut">3</output>
+        </label>
+        <label class="slider" id="symWrap">対称の数
+          <input type="range" id="symmetry" min="3" max="16" step="1" value="8" />
+          <output id="symmetryOut">8</output>
+        </label>
+        <label class="slider">描く速さ
+          <input type="range" id="animSpeed" min="0.01" max="4" step="0.01" value="1" />
+          <output id="animSpeedOut">1×</output>
+        </label>
+        <label class="slider" id="autoWaitWrap" style="display:none">待ち時間
+          <input type="range" id="autoWait" min="1" max="30" step="1" value="5" />
+          <output id="autoWaitOut">5秒</output>
+        </label>
+        <span class="sep" aria-hidden="true"></span>
+        <div class="chips" role="group" aria-label="色のモード">
+          <button type="button" class="chip" id="monoModeBtn" aria-pressed="true">モノクロ</button>
+          <button type="button" class="chip" id="colorModeBtn" aria-pressed="false">カラー</button>
+        </div>
+        <div class="swatches" id="monoSwatches" role="group" aria-label="配色（モノクロ）">
+          <button type="button" class="swatch paper-swatch" data-scheme="paper" aria-pressed="true" aria-label="白背景に黒線"></button>
+          <button type="button" class="swatch dark-swatch" data-scheme="dark" aria-pressed="false" aria-label="黒背景に白線"></button>
+          <button type="button" class="swatch ink-swatch" data-scheme="ink" aria-pressed="false" aria-label="白背景に藍色の線"></button>
+        </div>
+        <div class="swatches" id="paletteSwatches" role="group" aria-label="カラーパレット" style="display:none"></div>
+        <div class="dl-group">
+          <button type="button" class="btn-ghost" id="pngBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            PNG
+          </button>
+          <button type="button" class="btn-ghost" id="svgBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+            SVG
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" role="status"></div>
+
+    <script>
+      "use strict";
+
+      /* ================= seeded RNG ================= */
+      function mulberry32(seed) {
+        var a = seed >>> 0;
+        return function () {
+          a |= 0; a = (a + 0x6D2B79F5) | 0;
+          var t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function ri(rng, min, max) { return min + Math.floor(rng() * (max - min + 1)); }
+      function rf(rng, min, max) { return min + rng() * (max - min); }
+      function pick(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
+
+      /* ================= state ================= */
+      var SCHEMES = {
+        paper: { bg: "#fdfcf8", line: "#26221d" },
+        dark:  { bg: "#1c1a17", line: "#f2ede2" },
+        ink:   { bg: "#fdfcf8", line: "#2b3a67" }
+      };
+      /* colorful palettes for color mode: each path is stroked with a
+         color cycling through the palette (offset chosen by the seed,
+         so a seed reproduces the same coloring) */
+      var PALETTES = {
+        vivid:  { name: "ビビッド", bg: "#fffdf4", colors: ["#ef476f", "#f78c2b", "#f2c230", "#2fa84f", "#118ab2", "#7b5ea7"] },
+        sunset: { name: "夕焼け", bg: "#fff8ee", colors: ["#d1495b", "#ed7d3a", "#f2a541", "#c7519c", "#6a4c93"] },
+        nature: { name: "森と海", bg: "#f4faf6", colors: ["#1b7f5a", "#57a639", "#2b7fd4", "#17a2b8", "#0e7c7b", "#7cb342"] },
+        pop:    { name: "ポップ", bg: "#ffffff", colors: ["#ff2e88", "#ffb400", "#00b8a9", "#4361ee", "#ff6b35"] },
+        pastel: { name: "パステル", bg: "#fdfbf7", colors: ["#e58aa5", "#eda94f", "#7fb069", "#5da9c4", "#9b8ec9", "#d67ab1"] },
+        neon:   { name: "ネオン", bg: "#14141f", colors: ["#00f5d4", "#00bbf9", "#f15bb5", "#fee440", "#9b5de5"] }
+      };
+      var state = {
+        mode: "kaleido",
+        seed: 1,
+        stroke: 1.5,
+        complexity: 3,
+        symmetry: 8,
+        animSpeed: 1,
+        autoPlay: false,
+        autoModes: ["kaleido"],
+        autoWait: 5,
+        scheme: "paper",
+        colorMode: false,
+        palette: "vivid",
+        paths: [],
+        colors: null,
+        W: 0,
+        H: 0
+      };
+
+      var patternEl = document.getElementById("pattern");
+      var seedLabel = document.getElementById("seedLabel");
+      var toastEl = document.getElementById("toast");
+      var toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2400);
+      }
+
+      /* ================= pattern generators =================
+         Each returns an array of path "d" strings (stroke-only line art). */
+
+      function genKaleido(rng, W, H, cx, cy, R) {
+        var n = state.symmetry;
+        var comp = state.complexity;
+        var paths = [];
+        var seg = (Math.PI * 2) / n;
+        var rings = 2 + comp; // 3..7
+        var rMax = R * rf(rng, 0.88, 0.99);
+
+        function wedge(fn) {
+          var d = "";
+          for (var k = 0; k < n; k++) {
+            var base = k * seg;
+            var cos = Math.cos(base), sin = Math.sin(base);
+            d += fn(cos, sin, 1);
+            // mirrored copy
+            d += fn(cos, sin, -1);
+          }
+          return d;
+        }
+        function pt(cos, sin, flip, ang, rad) {
+          var a = ang * flip;
+          var lx = Math.cos(a) * rad, ly = Math.sin(a) * rad;
+          return [cx + lx * cos - ly * sin, cy + lx * sin + ly * cos];
+        }
+
+        var i, j, ringR = [];
+        for (i = 0; i < rings; i++) ringR.push(rMax * (i + 1) / rings);
+
+        // concentric rings with alternating scallops / zigzags
+        for (i = 0; i < rings; i++) {
+          var r = ringR[i];
+          var kind = ri(rng, 0, 3);
+          if (kind === 0) {
+            paths.push("M " + (cx - r) + " " + cy + " A " + r + " " + r + " 0 1 0 " + (cx + r) + " " + cy +
+                       " A " + r + " " + r + " 0 1 0 " + (cx - r) + " " + cy);
+          } else if (kind === 1) {
+            var bumps = n * ri(rng, 1, 3);
+            var amp = r * rf(rng, 0.05, 0.13);
+            var d1 = "";
+            for (j = 0; j <= bumps; j++) {
+              var a1 = (j / bumps) * Math.PI * 2;
+              var rr = r + (j % 2 === 0 ? amp : -amp);
+              var p1 = [cx + Math.cos(a1) * rr, cy + Math.sin(a1) * rr];
+              d1 += (j === 0 ? "M " : "L ") + p1[0].toFixed(1) + " " + p1[1].toFixed(1);
+            }
+            paths.push(d1 + " Z");
+          } else if (kind === 2) {
+            var petals = n;
+            var depth = r * rf(rng, 0.06, 0.16);
+            var d2 = "";
+            for (j = 0; j < petals; j++) {
+              var a0 = (j / petals) * Math.PI * 2, aM = a0 + Math.PI / petals, a1b = a0 + (Math.PI * 2) / petals;
+              var pA = [cx + Math.cos(a0) * (r - depth), cy + Math.sin(a0) * (r - depth)];
+              var pM = [cx + Math.cos(aM) * (r + depth), cy + Math.sin(aM) * (r + depth)];
+              var pB = [cx + Math.cos(a1b) * (r - depth), cy + Math.sin(a1b) * (r - depth)];
+              d2 += (j === 0 ? "M " : "L ") + pA[0].toFixed(1) + " " + pA[1].toFixed(1) +
+                    " Q " + pM[0].toFixed(1) + " " + pM[1].toFixed(1) + " " + pB[0].toFixed(1) + " " + pB[1].toFixed(1);
+            }
+            paths.push(d2 + " Z");
+          } else {
+            var teeth = n * 2;
+            var d3 = "";
+            for (j = 0; j <= teeth; j++) {
+              var a3 = (j / teeth) * Math.PI * 2;
+              var r3 = r * (j % 2 === 0 ? 1 : rf(rng, 0.9, 0.96));
+              var p3 = [cx + Math.cos(a3) * r3, cy + Math.sin(a3) * r3];
+              d3 += (j === 0 ? "M " : "L ") + p3[0].toFixed(1) + " " + p3[1].toFixed(1);
+            }
+            paths.push(d3 + " Z");
+          }
+        }
+
+        // radial spokes
+        if (rng() < 0.75) {
+          var spokeIn = ringR[0] * rf(rng, 0.1, 0.5);
+          var spokeOut = rMax * rf(rng, 0.8, 1);
+          paths.push(wedge(function (cos, sin, flip) {
+            var pA = pt(cos, sin, flip, 0, spokeIn), pB = pt(cos, sin, flip, 0, spokeOut);
+            return "M " + pA[0].toFixed(1) + " " + pA[1].toFixed(1) + " L " + pB[0].toFixed(1) + " " + pB[1].toFixed(1);
+          }));
+        }
+
+        // random bezier strokes inside one wedge, mirrored around
+        var strokes = 3 + comp * 2;
+        for (i = 0; i < strokes; i++) {
+          var aA = rf(rng, 0.04, 0.96) * seg, aB = rf(rng, 0.04, 0.96) * seg;
+          var rA = rf(rng, 0.08, 0.98) * rMax, rB = rf(rng, 0.08, 0.98) * rMax;
+          var aC = (aA + aB) / 2 + rf(rng, -0.3, 0.3) * seg;
+          var rC = (rA + rB) / 2 * rf(rng, 0.7, 1.3);
+          paths.push(wedge(function (cos, sin, flip) {
+            var pA = pt(cos, sin, flip, aA, rA), pC = pt(cos, sin, flip, aC, rC), pB = pt(cos, sin, flip, aB, rB);
+            return "M " + pA[0].toFixed(1) + " " + pA[1].toFixed(1) +
+                   " Q " + pC[0].toFixed(1) + " " + pC[1].toFixed(1) + " " + pB[0].toFixed(1) + " " + pB[1].toFixed(1);
+          }));
+          if (rng() < 0.5) {
+            var cr = rf(rng, 0.02, 0.07) * rMax;
+            paths.push(wedge(function (cos, sin, flip) {
+              var pc = pt(cos, sin, flip, aA, rA);
+              return "M " + (pc[0] - cr).toFixed(1) + " " + pc[1].toFixed(1) +
+                     " A " + cr.toFixed(1) + " " + cr.toFixed(1) + " 0 1 0 " + (pc[0] + cr).toFixed(1) + " " + pc[1].toFixed(1) +
+                     " A " + cr.toFixed(1) + " " + cr.toFixed(1) + " 0 1 0 " + (pc[0] - cr).toFixed(1) + " " + pc[1].toFixed(1);
+            }));
+          }
+        }
+
+        // center medallion
+        var cm = rMax * rf(rng, 0.08, 0.16);
+        var starPts = n * 2;
+        var dS = "";
+        for (j = 0; j <= starPts; j++) {
+          var aS = (j / starPts) * Math.PI * 2;
+          var rS = cm * (j % 2 === 0 ? 1 : 0.45);
+          dS += (j === 0 ? "M " : "L ") + (cx + Math.cos(aS) * rS).toFixed(1) + " " + (cy + Math.sin(aS) * rS).toFixed(1);
+        }
+        paths.push(dS + " Z");
+        paths.push("M " + (cx - cm * 0.3) + " " + cy + " A " + (cm * 0.3) + " " + (cm * 0.3) + " 0 1 0 " + (cx + cm * 0.3) + " " + cy +
+                   " A " + (cm * 0.3) + " " + (cm * 0.3) + " 0 1 0 " + (cx - cm * 0.3) + " " + cy);
+        return paths;
+      }
+
+      function genTile(rng, W, H) {
+        var comp = state.complexity;
+        var cols = ri(rng, 3, 4) + Math.floor(comp / 2);
+        var s = W / cols;
+        var rows = Math.ceil(H / s);
+        var motif = ri(rng, 0, 5);
+        var sym = pick(rng, [4, 4, 8]);
+        var paths = [];
+
+        function cellPaths(cx, cy, r) {
+          var out = [];
+          var i, a, p;
+          if (motif === 0) { // star polygon {n/2}
+            var n = sym * 2, step = sym - 1;
+            var verts = [];
+            for (i = 0; i < n; i++) { a = (i / n) * Math.PI * 2 - Math.PI / 2; verts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+            var d = "", idx = 0, seen = {};
+            for (i = 0; i <= n; i++) {
+              p = verts[idx];
+              d += (i === 0 ? "M " : "L ") + p[0].toFixed(1) + " " + p[1].toFixed(1);
+              seen[idx] = true; idx = (idx + step) % n;
+              if (seen[idx] && i > 0) break;
+            }
+            out.push(d + " Z");
+            out.push("M " + (cx - r * 0.42) + " " + cy + " A " + (r * 0.42) + " " + (r * 0.42) + " 0 1 0 " + (cx + r * 0.42) + " " + cy +
+                     " A " + (r * 0.42) + " " + (r * 0.42) + " 0 1 0 " + (cx - r * 0.42) + " " + cy);
+          } else if (motif === 1) { // overlapping circles
+            var off = r * 0.52;
+            [[0, 0], [off, 0], [-off, 0], [0, off], [0, -off]].forEach(function (o) {
+              out.push("M " + (cx + o[0] - r * 0.52) + " " + (cy + o[1]) +
+                       " A " + (r * 0.52) + " " + (r * 0.52) + " 0 1 0 " + (cx + o[0] + r * 0.52) + " " + (cy + o[1]) +
+                       " A " + (r * 0.52) + " " + (r * 0.52) + " 0 1 0 " + (cx + o[0] - r * 0.52) + " " + (cy + o[1]));
+            });
+          } else if (motif === 2) { // rotated squares (diamond lattice)
+            [1, 0.66, 0.33].forEach(function (f) {
+              var rr = r * f, d2 = "";
+              for (i = 0; i < 4; i++) {
+                a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+                d2 += (i === 0 ? "M " : "L ") + (cx + Math.cos(a) * rr).toFixed(1) + " " + (cy + Math.sin(a) * rr).toFixed(1);
+              }
+              out.push(d2 + " Z");
+            });
+          } else if (motif === 3) { // petal rosette
+            var petals = sym;
+            for (i = 0; i < petals; i++) {
+              a = (i / petals) * Math.PI * 2;
+              var tip = [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+              var perp = a + Math.PI / 2;
+              var wdt = r * 0.34;
+              var c1 = [cx + Math.cos(a) * r * 0.3 + Math.cos(perp) * wdt, cy + Math.sin(a) * r * 0.3 + Math.sin(perp) * wdt];
+              var c2 = [cx + Math.cos(a) * r * 0.3 - Math.cos(perp) * wdt, cy + Math.sin(a) * r * 0.3 - Math.sin(perp) * wdt];
+              out.push("M " + cx.toFixed(1) + " " + cy.toFixed(1) +
+                       " Q " + c1[0].toFixed(1) + " " + c1[1].toFixed(1) + " " + tip[0].toFixed(1) + " " + tip[1].toFixed(1) +
+                       " Q " + c2[0].toFixed(1) + " " + c2[1].toFixed(1) + " " + cx.toFixed(1) + " " + cy.toFixed(1));
+            }
+          } else if (motif === 4) { // cross / plus lattice
+            var t = r * 0.34;
+            var pts = [[t, -r], [r, -t], [r, t], [t, r], [-t, r], [-r, t], [-r, -t], [-t, -r]];
+            var d4 = "";
+            pts.forEach(function (q, qi) { d4 += (qi === 0 ? "M " : "L ") + (cx + q[0]).toFixed(1) + " " + (cy + q[1]).toFixed(1); });
+            out.push(d4 + " Z");
+            out.push("M " + (cx - t * 0.55) + " " + cy + " A " + (t * 0.55) + " " + (t * 0.55) + " 0 1 0 " + (cx + t * 0.55) + " " + cy +
+                     " A " + (t * 0.55) + " " + (t * 0.55) + " 0 1 0 " + (cx - t * 0.55) + " " + cy);
+          } else { // arcs in corners (quarter fans)
+            [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (sgn) {
+              var ccx = cx + sgn[0] * r, ccy = cy + sgn[1] * r;
+              [0.4, 0.7, 1].forEach(function (f) {
+                var rr = r * 2 * f;
+                out.push("M " + (ccx - sgn[0] * rr).toFixed(1) + " " + ccy.toFixed(1) +
+                         " A " + rr.toFixed(1) + " " + rr.toFixed(1) + " 0 0 " + (sgn[0] * sgn[1] > 0 ? 1 : 0) + " " +
+                         ccx.toFixed(1) + " " + (ccy - sgn[1] * rr).toFixed(1));
+              });
+            });
+          }
+          return out;
+        }
+
+        var r = s / 2;
+        for (var gy = 0; gy < rows; gy++) {
+          for (var gx = 0; gx < cols; gx++) {
+            var cx = gx * s + r, cy = gy * s + r;
+            var cell = cellPaths(cx, cy, r * 0.94);
+            for (var ci = 0; ci < cell.length; ci++) paths.push(cell[ci]);
+            // connector dots at cell corners
+            if (comp >= 3) {
+              var dr = Math.max(1.6, s * 0.016);
+              paths.push("M " + (gx * s - dr) + " " + (gy * s) + " A " + dr + " " + dr + " 0 1 0 " + (gx * s + dr) + " " + (gy * s) +
+                         " A " + dr + " " + dr + " 0 1 0 " + (gx * s - dr) + " " + (gy * s));
+            }
+          }
+        }
+        // grid lines
+        if (rng() < 0.6) {
+          for (var gx2 = 0; gx2 <= cols; gx2++) paths.push("M " + (gx2 * s) + " 0 L " + (gx2 * s) + " " + (rows * s));
+          for (var gy2 = 0; gy2 <= rows; gy2++) paths.push("M 0 " + (gy2 * s) + " L " + W + " " + (gy2 * s));
+        }
+        return paths;
+      }
+
+      function genFractal(rng, W, H, cx, cy, R) {
+        var comp = state.complexity;
+        var paths = [];
+
+        function tree(x, y, ang, len, depth) {
+          if (depth === 0 || len < 3) return;
+          var x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+          paths.push("M " + x.toFixed(1) + " " + y.toFixed(1) + " L " + x2.toFixed(1) + " " + y2.toFixed(1));
+          var branches = depth > 6 ? 2 : ri(rng, 2, 3);
+          for (var i = 0; i < branches; i++) {
+            tree(x2, y2, ang + rf(rng, -0.7, 0.7), len * rf(rng, 0.62, 0.8), depth - 1);
+          }
+        }
+
+        function spiral(cxS, cyS, rMax, turns, dir) {
+          var steps = Math.floor(turns * 60);
+          var d = "", grow = pick(rng, ["arch", "log"]);
+          for (var i = 0; i <= steps; i++) {
+            var t = i / steps;
+            var a = dir * t * turns * Math.PI * 2;
+            var rr = grow === "arch" ? rMax * t : rMax * (Math.pow(1.16, t * turns * 2.2) - 1) / (Math.pow(1.16, turns * 2.2) - 1);
+            var p = [cxS + Math.cos(a) * rr, cyS + Math.sin(a) * rr];
+            d += (i === 0 ? "M " : "L ") + p[0].toFixed(1) + " " + p[1].toFixed(1);
+          }
+          paths.push(d);
+        }
+
+        var variant = ri(rng, 0, 2);
+        if (variant === 0) { // symmetric branching tree(s)
+          var depth = 4 + comp;
+          var target = Math.min(H * 0.68, W * 1.15);
+          var startLen = target * 0.3;
+          var baseY = Math.min(H * 0.94, cy + target * 0.46);
+          var trees = pick(rng, [1, 1, 2]);
+          if (trees === 1) {
+            tree(cx, baseY, -Math.PI / 2, startLen, depth);
+          } else {
+            tree(cx - W * 0.24, baseY, -Math.PI / 2, startLen * 0.78, depth - 1);
+            tree(cx + W * 0.24, baseY, -Math.PI / 2, startLen * 0.78, depth - 1);
+          }
+        } else if (variant === 1) { // spiral(s)
+          var turns = rf(rng, 3, 6);
+          if (rng() < 0.5) {
+            spiral(cx, cy, R * 0.96, turns, rng() < 0.5 ? 1 : -1);
+            spiral(cx, cy, R * 0.96, turns, rng() < 0.5 ? 1 : -1);
+          } else {
+            spiral(cx - R * 0.45, cy, R * 0.5, turns, 1);
+            spiral(cx + R * 0.45, cy, R * 0.5, turns, -1);
+          }
+        } else { // nested polygons shrinking & rotating to center
+          var sides = ri(rng, 3, 8);
+          var levels = 6 + comp * 3;
+          var rotStep = rf(rng, 0.08, 0.5) * (rng() < 0.5 ? 1 : -1);
+          var shrink = rf(rng, 0.86, 0.93);
+          for (var i = 0; i < levels; i++) {
+            var rr = R * Math.pow(shrink, i);
+            if (rr < 4) break;
+            var rot = rotStep * i - Math.PI / 2;
+            var d = "";
+            for (var j = 0; j <= sides; j++) {
+              var a = rot + (j / sides) * Math.PI * 2;
+              d += (j === 0 ? "M " : "L ") + (cx + Math.cos(a) * rr).toFixed(1) + " " + (cy + Math.sin(a) * rr).toFixed(1);
+            }
+            paths.push(d + " Z");
+          }
+        }
+        return paths;
+      }
+
+      /* ================= render ================= */
+      /* build the paths (and, in color mode, one stroke color per path)
+         for the current seed / mode at a given canvas size. Colors are
+         drawn from the same seeded stream right after the geometry, so
+         the same seed always reproduces the same coloring. */
+      function makePattern(W, H, margin) {
+        var rng = mulberry32(state.seed);
+        var cx = W / 2, cy = H / 2;
+        var R = Math.min(W, H) / 2 - margin;
+        var paths;
+        if (state.mode === "kaleido") paths = genKaleido(rng, W, H, cx, cy, R);
+        else if (state.mode === "tile") paths = genTile(rng, W, H);
+        else paths = genFractal(rng, W, H, cx, cy, R);
+        var colors = null;
+        if (state.colorMode) {
+          var pal = PALETTES[state.palette].colors;
+          var offset = ri(rng, 0, pal.length - 1);
+          colors = [];
+          for (var i = 0; i < paths.length; i++) colors.push(pal[(offset + i) % pal.length]);
+        }
+        return { paths: paths, colors: colors };
+      }
+
+      function generate() {
+        var W = patternEl.clientWidth || window.innerWidth;
+        var H = patternEl.clientHeight || window.innerHeight;
+        state.W = W; state.H = H;
+        var pat = makePattern(W, H, 16);
+        state.paths = pat.paths;
+        state.colors = pat.colors;
+        render(true);
+      }
+
+      function buildSVG(W, H, paths, stroke, scheme, forExport, colors) {
+        var bg, groupStroke;
+        if (colors) {
+          bg = PALETTES[state.palette].bg;
+          groupStroke = "";
+        } else {
+          var sc = SCHEMES[scheme];
+          bg = sc.bg;
+          groupStroke = ' stroke="' + sc.line + '"';
+        }
+        var body = "";
+        for (var i = 0; i < paths.length; i++) {
+          body += '<path d="' + paths[i] + '"' +
+            (colors ? ' stroke="' + colors[i % colors.length] + '"' : "") + "/>";
+        }
+        var sizeAttrs = forExport
+          ? ' width="' + W + '" height="' + H + '"'
+          : ' preserveAspectRatio="xMidYMid meet"';
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H + '"' + sizeAttrs + ">" +
+          '<rect width="' + W + '" height="' + H + '" fill="' + bg + '"/>' +
+          '<g fill="none"' + groupStroke + ' stroke-width="' + stroke + '" stroke-linecap="round" stroke-linejoin="round">' +
+          body + "</g></svg>";
+      }
+
+      function render(animate) {
+        cancelDraw();
+        patternEl.innerHTML = buildSVG(state.W, state.H, state.paths, state.stroke, state.scheme, false, state.colors);
+        seedLabel.textContent = "#" + state.seed;
+        if (animate) startDraw();
+        else scheduleAuto();
+      }
+
+      /* ---- drawing animation: each path is stroked in sequence,
+              timed in proportion to its length.
+              The dash state is applied with SVG presentation attributes,
+              not CSS style properties: some browsers drop unitless dash
+              values set through CSS, which made the redraw (and every
+              other draw) appear instantly instead of animating.
+              The draw is this page's requested feature and is always
+              started deliberately, so it is never skipped silently. ---- */
+      var drawRAF = null;
+      var drawGen = 0;
+      var autoTimer = null;
+      function cancelDraw() {
+        drawGen++;
+        if (drawRAF !== null) { cancelAnimationFrame(drawRAF); drawRAF = null; }
+        clearAuto();
+      }
+      /* ---- auto play: after a drawing completes, wait state.autoWait
+              seconds, then generate and draw a fresh pattern ---- */
+      function clearAuto() {
+        if (autoTimer !== null) { clearTimeout(autoTimer); autoTimer = null; }
+      }
+      function scheduleAuto() {
+        clearAuto();
+        if (!state.autoPlay) return;
+        autoTimer = setTimeout(function () {
+          autoTimer = null;
+          // advance to another of the user-selected kinds (never the
+          // same kind twice in a row when more than one is selected)
+          if (state.autoModes.length > 1) {
+            var pool = state.autoModes.filter(function (m) { return m !== state.mode; });
+            if (!pool.length) pool = state.autoModes;
+            state.mode = pool[Math.floor(Math.random() * pool.length)];
+            refreshModeChips();
+            document.getElementById("symWrap").style.display = state.mode === "kaleido" ? "" : "none";
+          }
+          newSeed();
+          generate();
+        }, state.autoWait * 1000);
+      }
+      function startDraw() {
+        var els = patternEl.querySelectorAll("path");
+        var items = [], total = 0, i, len;
+        for (i = 0; i < els.length; i++) {
+          len = 0;
+          try { len = els[i].getTotalLength(); } catch (e) { len = 0; }
+          if (!isFinite(len) || len < 0) len = 0;
+          items.push({ el: els[i], len: len, dash: len, start: 0 });
+          total += len;
+        }
+        if (!items.length) { scheduleAuto(); return; }
+        if (!(total > 0)) {
+          // this browser reported no usable path lengths: normalize each
+          // path to length 1 and give every path an equal share of the time
+          total = items.length;
+          for (i = 0; i < items.length; i++) {
+            items[i].len = 1;
+            items[i].dash = 1;
+            items[i].el.setAttribute("pathLength", "1");
+          }
+        }
+        var acc = 0;
+        for (i = 0; i < items.length; i++) { items[i].start = acc; acc += items[i].len; }
+        for (i = 0; i < items.length; i++) {
+          if (items[i].dash > 0) {
+            items[i].el.setAttribute("stroke-dasharray", String(items[i].dash));
+            items[i].el.setAttribute("stroke-dashoffset", String(items[i].dash));
+          }
+        }
+        // commit the fully hidden state before the first animation frame,
+        // so the browser cannot coalesce it away and show the final art
+        void patternEl.offsetWidth;
+        var gen = drawGen;
+        var BASE_MS = 7000; // full drawing time at speed 1x
+        var drawn = 0, idx = 0, last = null;
+        function finish() {
+          for (var j = 0; j < items.length; j++) {
+            items[j].el.removeAttribute("stroke-dasharray");
+            items[j].el.removeAttribute("stroke-dashoffset");
+            items[j].el.removeAttribute("pathLength");
+          }
+        }
+        function frame(ts) {
+          if (gen !== drawGen) return; // superseded by a newer render
+          if (last === null) last = ts;
+          var dt = Math.min(ts - last, 100); last = ts;
+          drawn += dt * (total / BASE_MS) * state.animSpeed;
+          while (idx < items.length && drawn >= items[idx].start + items[idx].len) {
+            if (items[idx].dash > 0) items[idx].el.setAttribute("stroke-dashoffset", "0");
+            idx++;
+          }
+          if (idx >= items.length) {
+            finish();
+            if (gen === drawGen) { drawRAF = null; scheduleAuto(); }
+            return;
+          }
+          var it = items[idx];
+          if (it.dash > 0 && it.len > 0) {
+            var p = Math.max(0, drawn - it.start);
+            it.el.setAttribute("stroke-dashoffset", String(it.dash * (1 - p / it.len)));
+          }
+          drawRAF = requestAnimationFrame(frame);
+        }
+        drawRAF = requestAnimationFrame(frame);
+      }
+
+      function newSeed() {
+        state.seed = Math.floor(Math.random() * 900000) + 100000;
+      }
+
+      /* ================= export ================= */
+      function download(name, blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      }
+      function exportSVG() {
+        // regenerate at export size so tiles / radii fit the square canvas
+        var pat = makePattern(1600, 1600, 24);
+        var svg = buildSVG(1600, 1600, pat.paths, state.stroke, state.scheme, true, pat.colors);
+        download("geometric-pattern-" + state.seed + ".svg", new Blob([svg], { type: "image/svg+xml" }));
+        showToast("SVGを保存しました");
+      }
+      function exportPNG() {
+        var size = 2000;
+        var pat = makePattern(size, size, 24);
+        var svg = buildSVG(size, size, pat.paths, state.stroke * (size / Math.max(state.W, 1)) * 0.6 + state.stroke * 0.4, state.scheme, true, pat.colors);
+        var img = new Image();
+        var svgUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        img.onload = function () {
+          var canvas = document.createElement("canvas");
+          canvas.width = size; canvas.height = size;
+          var ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, size, size);
+          URL.revokeObjectURL(svgUrl);
+          if (canvas.toBlob) {
+            canvas.toBlob(function (blob) {
+              if (blob) { download("geometric-pattern-" + state.seed + ".png", blob); showToast("PNGを保存しました"); }
+            }, "image/png");
+          }
+        };
+        img.onerror = function () { URL.revokeObjectURL(svgUrl); showToast("PNGの生成に失敗しました"); };
+        img.src = svgUrl;
+      }
+
+      /* ================= controls ================= */
+      var modeChips = document.querySelectorAll("[data-mode]");
+      /* chip highlight: while auto play is on, every kind in
+         state.autoModes is lit; otherwise only the current kind is */
+      function refreshModeChips() {
+        modeChips.forEach(function (c) {
+          var m = c.getAttribute("data-mode");
+          var on = state.autoPlay ? state.autoModes.indexOf(m) !== -1 : m === state.mode;
+          c.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+      }
+      modeChips.forEach(function (chip) {
+        chip.addEventListener("click", function () {
+          var m = chip.getAttribute("data-mode");
+          if (state.autoPlay) {
+            // during auto play the chips are a multi-select set:
+            // toggling only changes which kinds the rotation draws from
+            var idx = state.autoModes.indexOf(m);
+            if (idx === -1) {
+              state.autoModes.push(m);
+            } else {
+              if (state.autoModes.length === 1) {
+                showToast("自動再生には最低1種類の選択が必要です");
+                return;
+              }
+              state.autoModes.splice(idx, 1);
+            }
+            refreshModeChips();
+            return;
+          }
+          state.mode = m;
+          refreshModeChips();
+          document.getElementById("symWrap").style.display = state.mode === "kaleido" ? "" : "none";
+          generate();
+        });
+      });
+
+      var schemeBtns = document.querySelectorAll("[data-scheme]");
+      schemeBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.scheme = btn.getAttribute("data-scheme");
+          schemeBtns.forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+          render();
+        });
+      });
+
+      /* ---- mono / color mode toggle ----
+         Mono keeps the three ink schemes above; color mode swaps them
+         for palette swatches and strokes every path in palette colors.
+         Switching re-runs generate() with the same seed, so the geometry
+         is unchanged and only the coloring changes (with a redraw). */
+      var monoModeBtn = document.getElementById("monoModeBtn");
+      var colorModeBtn = document.getElementById("colorModeBtn");
+      var monoSwatches = document.getElementById("monoSwatches");
+      var paletteSwatches = document.getElementById("paletteSwatches");
+      Object.keys(PALETTES).forEach(function (key) {
+        var p = PALETTES[key];
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "swatch";
+        b.setAttribute("data-palette", key);
+        b.setAttribute("aria-pressed", key === state.palette ? "true" : "false");
+        b.setAttribute("aria-label", "パレット：" + p.name);
+        b.title = p.name;
+        b.style.background = "conic-gradient(from 45deg, " + p.colors.join(", ") + ", " + p.colors[0] + ")";
+        b.addEventListener("click", function () {
+          state.palette = key;
+          paletteSwatches.querySelectorAll("[data-palette]").forEach(function (x) {
+            x.setAttribute("aria-pressed", x === b ? "true" : "false");
+          });
+          generate();
+        });
+        paletteSwatches.appendChild(b);
+      });
+      function setColorMode(on) {
+        if (state.colorMode === on) return;
+        state.colorMode = on;
+        monoModeBtn.setAttribute("aria-pressed", on ? "false" : "true");
+        colorModeBtn.setAttribute("aria-pressed", on ? "true" : "false");
+        monoSwatches.style.display = on ? "none" : "";
+        paletteSwatches.style.display = on ? "" : "none";
+        generate();
+        showToast(on ? "カラーモードに切り替えました" : "モノクロモードに切り替えました");
+      }
+      monoModeBtn.addEventListener("click", function () { setColorMode(false); });
+      colorModeBtn.addEventListener("click", function () { setColorMode(true); });
+
+      function bindSlider(id, outId, apply) {
+        var el = document.getElementById(id), out = document.getElementById(outId);
+        el.addEventListener("input", function () {
+          out.textContent = el.value;
+          apply(parseFloat(el.value));
+        });
+      }
+      bindSlider("strokeW", "strokeWOut", function (v) { state.stroke = v; render(); });
+      bindSlider("complexity", "complexityOut", function (v) { state.complexity = v; generate(); });
+      bindSlider("symmetry", "symmetryOut", function (v) { state.symmetry = v; if (state.mode === "kaleido") generate(); });
+
+      var speedEl = document.getElementById("animSpeed");
+      var speedOut = document.getElementById("animSpeedOut");
+      speedEl.addEventListener("input", function () {
+        state.animSpeed = parseFloat(speedEl.value);
+        speedOut.textContent = parseFloat(state.animSpeed.toFixed(2)) + "×";
+      });
+
+      /* ---- auto play toggle & wait time ---- */
+      var autoBtn = document.getElementById("autoBtn");
+      var autoWaitWrap = document.getElementById("autoWaitWrap");
+      var autoModesHint = document.getElementById("autoModesHint");
+      var autoWaitEl = document.getElementById("autoWait");
+      var autoWaitOut = document.getElementById("autoWaitOut");
+      autoBtn.addEventListener("click", function () {
+        state.autoPlay = !state.autoPlay;
+        autoBtn.setAttribute("aria-pressed", state.autoPlay ? "true" : "false");
+        autoWaitWrap.style.display = state.autoPlay ? "" : "none";
+        autoModesHint.style.display = state.autoPlay ? "" : "none";
+        if (state.autoPlay) {
+          // the rotation starts from the kind currently on screen;
+          // the user can add more kinds with the chips while it runs
+          state.autoModes = [state.mode];
+          refreshModeChips();
+          scheduleAuto();
+          showToast("自動再生を開始しました。種類チップで複数選択できます");
+        } else {
+          clearAuto();
+          refreshModeChips();
+          showToast("自動再生を停止しました");
+        }
+      });
+      autoWaitEl.addEventListener("input", function () {
+        state.autoWait = parseInt(autoWaitEl.value, 10);
+        autoWaitOut.textContent = state.autoWait + "秒";
+        if (autoTimer !== null) scheduleAuto(); // restart a pending countdown with the new wait
+      });
+
+      document.getElementById("genBtn").addEventListener("click", function () { newSeed(); generate(); });
+      document.getElementById("replayBtn").addEventListener("click", function () { render(true); });
+      document.getElementById("pngBtn").addEventListener("click", exportPNG);
+      document.getElementById("svgBtn").addEventListener("click", exportSVG);
+      var seedForm = document.getElementById("seedForm");
+      var seedField = document.getElementById("seedField");
+      document.getElementById("seedBtn").addEventListener("click", function () {
+        var opening = seedForm.hidden;
+        seedForm.hidden = !opening;
+        if (opening) { seedField.value = state.seed; seedField.focus(); seedField.select(); }
+      });
+      function applySeed() {
+        var val = parseInt(seedField.value, 10);
+        if (isNaN(val) || val < 0) { showToast("シードは0以上の数値で入力してください"); return; }
+        state.seed = val % 1000000000;
+        seedForm.hidden = true;
+        generate();
+        showToast("シード #" + state.seed + " を再現しました");
+      }
+      document.getElementById("seedApply").addEventListener("click", applySeed);
+      seedField.addEventListener("keydown", function (e) { if (e.key === "Enter") applySeed(); });
+
+      /* ================= fullscreen ================= */
+      var fsBtn = document.getElementById("fsBtn");
+      var fsLabel = document.getElementById("fsLabel");
+      function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+      fsBtn.addEventListener("click", function () {
+        if (isFullscreen()) {
+          if (document.exitFullscreen) document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else {
+          var el = document.documentElement;
+          if (el.requestFullscreen) el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+        }
+      });
+      function onFsChange() {
+        document.body.classList.toggle("fs-active", isFullscreen());
+        fsLabel.textContent = isFullscreen() ? "全画面を終了" : "全画面";
+        setTimeout(generate, 60);
+      }
+      document.addEventListener("fullscreenchange", onFsChange);
+      document.addEventListener("webkitfullscreenchange", onFsChange);
+
+      /* ================= auto-hide chrome ================= */
+      var idleTimer = null;
+      var IDLE_MS = 3000;
+      function wake() {
+        document.body.classList.remove("idle");
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(function () { document.body.classList.add("idle"); }, IDLE_MS);
+      }
+      ["mousemove", "mousedown", "touchstart", "touchmove", "keydown", "wheel"].forEach(function (ev) {
+        window.addEventListener(ev, wake, { passive: true });
+      });
+      wake();
+
+      /* tapping the pattern itself generates a new one when chrome is hidden */
+      patternEl.addEventListener("click", function () {
+        if (document.body.classList.contains("idle")) { newSeed(); generate(); }
+      });
+
+      /* ================= resize ================= */
+      var resizeTimer = null;
+      window.addEventListener("resize", function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(generate, 180);
+      });
+
+      /* ================= keyboard ================= */
+      window.addEventListener("keydown", function (e) {
+        if (e.key === " " || e.key === "Enter") {
+          var tag = (e.target && e.target.tagName) || "";
+          if (tag !== "BUTTON" && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") {
+            e.preventDefault();
+            newSeed(); generate();
+          }
+        }
+      });
+
+      /* ================= init ================= */
+      newSeed();
+      generate();
+    </script>
+  </body>
+</html>
