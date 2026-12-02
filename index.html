@@ -420,7 +420,8 @@
          below. The original free-form modes are distributed into the
          categories they belong to: kaleido and fractal live under
          math, tile under polygon. Phase 2 adds the world traditions
-         (world). A later phase adds the remaining math patterns. */
+         (world); phase 3 completes math with op art, moiré and the
+         Penrose tiling. */
       var CATEGORIES = [
         { id: "basic", name: "基本" },
         { id: "polygon", name: "多角形" },
@@ -458,7 +459,10 @@
         { id: "mosaic", name: "モザイク", cat: "world" },
         { id: "persian", name: "ペルシャ絨毯", cat: "world" },
         { id: "kaleido", name: "万華鏡", cat: "math" },
-        { id: "fractal", name: "フラクタル・螺旋", cat: "math" }
+        { id: "fractal", name: "フラクタル・螺旋", cat: "math" },
+        { id: "opart", name: "オプ・アート", cat: "math" },
+        { id: "moire", name: "モアレ", cat: "math" },
+        { id: "penrose", name: "ペンローズ・タイル", cat: "math" }
       ];
       var PATTERN_IDS = PATTERNS.map(function (p) { return p.id; });
       function patternCat(id) {
@@ -1214,6 +1218,129 @@
           [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (sgP) {
             var qxP = midXP + sgP[0] * Math.min(W, H) * 0.36, qyP = midYP + sgP[1] * Math.min(W, H) * 0.36, qrP = Math.min(W, H) * 0.055;
             B(polyD([[qxP, qyP - qrP], [qxP + qrP, qyP], [qxP, qyP + qrP], [qxP - qrP, qyP]]), 0.8);
+          });
+        } else if (id === "opart") {
+          // Op art: regular geometry arranged so the eye reads motion
+          // or warping. Three seeded variants — offset concentric
+          // circles, a checker field bulging at the center, and
+          // wavy horizontal bands (Riley-style).
+          var variantO = ri(rng, 0, 2);
+          var cxO = W / 2, cyO = H / 2, maxRO = Math.min(W, H) * 0.49;
+          if (variantO === 0) {
+            var stepO = s * 0.34, angO = rf(rng, 0, Math.PI * 2);
+            var nO = Math.max(3, Math.ceil(maxRO / stepO));
+            for (i = nO; i >= 1; i--) {
+              var rO = i * stepO;
+              var driftO = (nO - i) * stepO * 0.16;
+              var ccxO = cxO + Math.cos(angO) * driftO, ccyO = cyO + Math.sin(angO) * driftO;
+              if (i % 2 === 0) B(circleD(ccxO, ccyO, rO), 0.55);
+              else L(circleD(ccxO, ccyO, rO));
+            }
+            B(circleD(cxO + Math.cos(angO) * nO * stepO * 0.16, cyO + Math.sin(angO) * nO * stepO * 0.16, stepO * 0.4), 0.9);
+          } else if (variantO === 1) {
+            var cellO = s * 0.78, sigmaO = Math.min(W, H) * 0.34;
+            function warpO(pxO, pyO) {
+              var dxO = pxO - cxO, dyO = pyO - cyO;
+              var d2O = dxO * dxO + dyO * dyO;
+              var fO = 1 + 0.55 * Math.exp(-d2O / (2 * sigmaO * sigmaO));
+              return [cxO + dxO * fO, cyO + dyO * fO];
+            }
+            var rowO2 = 0;
+            for (y = -cellO; y < H + cellO; y += cellO, rowO2++) {
+              var colO2 = 0;
+              for (x = -cellO; x < W + cellO; x += cellO, colO2++) {
+                var qO = [warpO(x, y), warpO(x + cellO, y), warpO(x + cellO, y + cellO), warpO(x, y + cellO)];
+                if ((rowO2 + colO2) % 2 === 0) B(polyD(qO), 0.85); else L(polyD(qO));
+              }
+            }
+          } else {
+            var bandO = s * 0.5, ampO = s * rf(rng, 0.16, 0.3), freqO = (Math.PI * 2) / (s * rf(rng, 1.9, 2.6));
+            var phase0O = rf(rng, 0, Math.PI * 2), rowO3 = 0;
+            for (y = bandO * 0.4; y < H + bandO; y += bandO, rowO3++) {
+              var dO = "", firstO = true;
+              for (var pxO = -4; pxO <= W + 4; pxO += Math.max(8, W / 72)) {
+                var yyO = y + Math.sin(pxO * freqO + phase0O + y * 0.018) * ampO * (0.5 + 0.5 * Math.sin(y / Math.max(H, 1) * Math.PI));
+                dO += (firstO ? "M " : "L ") + f1(pxO) + " " + f1(yyO);
+                firstO = false;
+              }
+              L(dO);
+            }
+          }
+        } else if (id === "moire") {
+          // Moiré: two regular patterns overlaid with a slight offset
+          // or angle between them; the interference fringes are the
+          // pattern. Three seeded overlays — two circle families,
+          // two line gratings, two dot grids.
+          var variantM = ri(rng, 0, 2);
+          var cxM = W / 2, cyM = H / 2, maxRM = Math.min(W, H) * 0.62;
+          if (variantM === 0) {
+            var stepM = s * 0.4, offM = s * rf(rng, 0.9, 1.5);
+            for (i = 1; i * stepM <= maxRM * 1.35; i++) {
+              L(circleD(cxM - offM, cyM, i * stepM));
+              L(circleD(cxM + offM, cyM, i * stepM));
+            }
+          } else if (variantM === 1) {
+            var diagM = Math.sqrt(W * W + H * H) / 2;
+            var gapM = s * 0.44;
+            var baseM = rf(rng, -0.08, 0.08), tiltM = baseM + rf(rng, 0.09, 0.17);
+            [baseM, tiltM].forEach(function (aM) {
+              var dxM = Math.cos(aM), dyM = Math.sin(aM), nxM = -dyM, nyM = dxM;
+              for (var oM = -diagM; oM <= diagM; oM += gapM) {
+                L("M " + f1(cxM + nxM * oM - dxM * diagM) + " " + f1(cyM + nyM * oM - dyM * diagM) +
+                  " L " + f1(cxM + nxM * oM + dxM * diagM) + " " + f1(cyM + nyM * oM + dyM * diagM));
+              }
+            });
+          } else {
+            var gapD = s * 0.62, rotD = rf(rng, 0.1, 0.2), cosD = Math.cos(rotD), sinD = Math.sin(rotD);
+            var radD = s * 0.09;
+            for (y = gapD / 2; y < H; y += gapD)
+              for (x = gapD / 2; x < W; x += gapD) B(circleD(x, y, radD), 0.9);
+            var extD = Math.max(W, H);
+            for (var gyD = -extD; gyD <= extD; gyD += gapD)
+              for (var gxD = -extD; gxD <= extD; gxD += gapD) {
+                var rxD = cxM + gxD * cosD - gyD * sinD, ryD = cyM + gxD * sinD + gyD * cosD;
+                if (rxD < -radD || rxD > W + radD || ryD < -radD || ryD > H + radD) continue;
+                B(circleD(rxD, ryD, radD * 0.8), 0.6);
+              }
+          }
+        } else if (id === "penrose") {
+          // Penrose tiling (P2) by Robinson-triangle deflation: start
+          // from a wheel of ten triangles around the center and split
+          // each by the golden ratio, depth growing with complexity.
+          // The result never repeats periodically — the defining
+          // property of the tiling.
+          var phiPe = (1 + Math.sqrt(5)) / 2;
+          var cxPe = W / 2, cyPe = H / 2, rPe = Math.min(W, H) * 0.52;
+          var trisPe = [];
+          for (var wPe = 0; wPe < 10; wPe++) {
+            var a1Pe = wPe * Math.PI / 5 - Math.PI / 2, a2Pe = (wPe + 1) * Math.PI / 5 - Math.PI / 2;
+            var bPe = [cxPe + Math.cos(a1Pe) * rPe, cyPe + Math.sin(a1Pe) * rPe];
+            var cPe = [cxPe + Math.cos(a2Pe) * rPe, cyPe + Math.sin(a2Pe) * rPe];
+            if (wPe % 2 === 0) trisPe.push([0, [cxPe, cyPe], bPe, cPe]);
+            else trisPe.push([0, [cxPe, cyPe], cPe, bPe]);
+          }
+          var depthPe = 3 + Math.floor((comp - 1) / 2); // 3..5 by complexity
+          for (var itPe = 0; itPe < depthPe; itPe++) {
+            var nextPe = [];
+            trisPe.forEach(function (trPe) {
+              var typPe = trPe[0], APe = trPe[1], BPe = trPe[2], CPe = trPe[3];
+              if (typPe === 0) {
+                var PPe = [APe[0] + (BPe[0] - APe[0]) / phiPe, APe[1] + (BPe[1] - APe[1]) / phiPe];
+                nextPe.push([0, CPe, PPe, BPe]);
+                nextPe.push([1, PPe, CPe, APe]);
+              } else {
+                var QPe = [BPe[0] + (APe[0] - BPe[0]) / phiPe, BPe[1] + (APe[1] - BPe[1]) / phiPe];
+                var RPe = [BPe[0] + (CPe[0] - BPe[0]) / phiPe, BPe[1] + (CPe[1] - BPe[1]) / phiPe];
+                nextPe.push([1, RPe, CPe, APe]);
+                nextPe.push([1, QPe, RPe, BPe]);
+                nextPe.push([0, RPe, QPe, APe]);
+              }
+            });
+            trisPe = nextPe;
+          }
+          trisPe.forEach(function (trPe2) {
+            if (trPe2[0] === 0) B(polyD([trPe2[1], trPe2[2], trPe2[3]]), 0.45);
+            else L(polyD([trPe2[1], trPe2[2], trPe2[3]]));
           });
         }
         return items;
